@@ -53,6 +53,7 @@
 #include <vector>
 
 #include <px4_platform_common/log.h>
+#include <px4_platform_common/tasks.h>
 
 #include "pxh.h"
 #include "server.h"
@@ -95,6 +96,15 @@ Server::start()
 	}
 
 	std::string sock_path = get_socket_path(_instance_id);
+
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+
+	if (sock_path.size() >= sizeof(sockaddr_un::sun_path)) { // it would be cut off, and could be that of another vehicle
+		PX4_ERR("PX4_RUNTIME_DIR is too long for a socket: %s", sock_path.c_str());
+		return -1;
+	}
+
+#endif
 
 	// Delete socket in case it exists already.
 	unlink(sock_path.c_str());

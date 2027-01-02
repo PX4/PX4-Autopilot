@@ -1,0 +1,7 @@
+menuconfig MODULES_SIMULATION_SIMULATOR_LINK
+	bool "simulator_link"
+	default n
+	select MODULES_SIMULATION_PWM_OUT_SIM
+	depends on PLATFORM_POSIX && !BOARD_NOLOCKSTEP
+	---help---
+		Let a simulation program step PX4 and exchange uORB topics with it

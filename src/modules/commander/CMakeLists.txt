@@ -94,3 +94,7 @@ if(CONFIG_SENSORS_VEHICLE_MAGNETOMETER)
 endif()
 px4_add_functional_gtest(SRC ModeManagementTest.cpp LINKLIBS modules__commander)
 px4_add_functional_gtest(SRC HomePositionTest.cpp LINKLIBS modules__commander)
+
+if(ENABLE_LOCKSTEP_SCHEDULER) # "make tests_vtest_moving"
+	px4_add_functional_gtest(SRC WorkerThreadTest.cpp LINKLIBS modules__commander)
+endif()

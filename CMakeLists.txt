@@ -358,7 +358,7 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 	include(CMakeDependentOption)
 	CMAKE_DEPENDENT_OPTION(USE_LD_GOLD
 			"Use GNU gold linker" ON
-			"NOT WIN32;NOT APPLE" OFF
+			"NOT WIN32;NOT APPLE;NOT ANDROID" OFF
 	)
 
 	if(USE_LD_GOLD)

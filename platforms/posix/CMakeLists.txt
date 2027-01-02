@@ -69,6 +69,12 @@ target_link_libraries(px4
 		parameters
 )
 
+# A shell inside of px4, for simulations. A px4 for a real vehicle has /bin/sh
+if(WIN32 OR TARGET modules__simulation__simulator_link)
+	target_sources(px4 PRIVATE src/px4/common/startup_script.cpp)
+	target_link_libraries(px4 PRIVATE px4_startup_shell)
+endif()
+
 if((NOT APPLE) AND (NOT ANDROID))
 	target_link_libraries(px4 PRIVATE rt)
 endif()
@@ -81,6 +87,61 @@ target_link_libraries(px4 PRIVATE uORB)
 
 if(WIN32)
 	px4_windows_configure_executable(px4)
+
+elseif(TARGET modules__simulation__simulator_link)
+	# PX4 inside of a simulation program, for systems on which a program cannot start another one, see px4_library.h
+	add_library(px4_library SHARED EXCLUDE_FROM_ALL
+		src/px4/common/main.cpp
+		src/px4/common/px4_library.cpp
+		src/px4/common/startup_script.cpp
+		apps.cpp
+	)
+	set_target_properties(px4_library PROPERTIES OUTPUT_NAME px4 LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
+
+	if(IOS) # an app may have no other libraries than frameworks, and this one brings along the startup scripts
+		set(version ${PX4_VERSION_MAJOR}.${PX4_VERSION_MINOR}.${PX4_VERSION_PATCH})
+
+		# App Store Connect refuses a framework that does not name its oldest iOS, and CMake's Info.plist does not
+		file(READ ${CMAKE_ROOT}/Modules/MacOSXFrameworkInfo.plist.in info)
+		string(REPLACE "</dict>" "	<key>MinimumOSVersion</key>\n	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>\n</dict>" info "${info}")
+		file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/Info.plist.in "${info}")
+
+		set_target_properties(px4_library PROPERTIES
+			FRAMEWORK ON
+			MACOSX_FRAMEWORK_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist.in
+			MACOSX_FRAMEWORK_IDENTIFIER org.px4.px4
+			MACOSX_FRAMEWORK_BUNDLE_VERSION ${version}
+			MACOSX_FRAMEWORK_SHORT_VERSION_STRING ${version}
+			LINK_DEPENDS ${PX4_BINARY_DIR}/ROMFS/romfs_extras.stamp
+		)
+		add_custom_command(TARGET px4_library POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_directory ${PX4_BINARY_DIR}/etc $<TARGET_BUNDLE_DIR:px4_library>/etc
+			COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/px4-alias.sh $<TARGET_BUNDLE_DIR:px4_library>/bin/px4-alias.sh
+		)
+	endif()
+
+	target_compile_definitions(px4_library PRIVATE PX4_LIBRARY __PX4_SITL_MAIN_OVERRIDE SITL_MAIN=px4_main)
+	target_link_libraries(px4_library PRIVATE $<TARGET_PROPERTY:px4,LINK_LIBRARIES> ${CMAKE_DL_LIBS})
+
+	# The program sees the four functions and nothing else: it has functions with the names of PX4's, first of all exit()
+	if(APPLE)
+		target_link_options(px4_library PRIVATE LINKER:-exported_symbol,_px4_sitl_*)
+
+	else()
+		file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/px4_library.map "{ global: px4_sitl_*; local: *; };\n")
+		target_link_options(px4_library PRIVATE LINKER:--version-script=${CMAKE_CURRENT_BINARY_DIR}/px4_library.map)
+	endif()
+
+	if(BUILD_TESTING)
+		# PX4 runs once in a process, so CTest starts the program again for each test
+		include(GoogleTest)
+		add_executable(unit-Px4Library EXCLUDE_FROM_ALL src/px4/common/Px4LibraryTest.cpp)
+		target_include_directories(unit-Px4Library PRIVATE ${PX4_SOURCE_DIR}/src/modules/simulation/simulator_link)
+		target_link_libraries(unit-Px4Library PRIVATE px4_library)
+		link_fuzztest(unit-Px4Library)
+		gtest_discover_tests(unit-Px4Library TEST_PREFIX unit- DISCOVERY_MODE PRE_TEST)
+		add_filtered_test_dependencies(unit-Px4Library)
+	endif()
 endif()
 
 #=============================================================================
@@ -121,6 +182,10 @@ px4_posix_generate_symlinks(
 if(config_romfs_root)
 	add_subdirectory(${PX4_SOURCE_DIR}/ROMFS ${PX4_BINARY_DIR}/ROMFS)
 	add_dependencies(px4 romfs_gen_files_target)
+
+	if(TARGET px4_library)
+		add_dependencies(px4_library romfs_gen_files_target)
+	endif()
 endif()
 
 

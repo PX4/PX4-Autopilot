@@ -50,8 +50,18 @@ public:
 
 	void set_absolute_time(uint64_t time_us);
 	inline uint64_t get_absolute_time() const { return _time_us; }
-	int cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t time_us);
-	int usleep_until(uint64_t timed_us);
+
+	/** The clock stands at this time until the simulation starts. It should not be 0 if PX4 boots meanwhile: that means "never" */
+	void set_boot_time(uint64_t time_us) { _boot_time_us = time_us; _time_us = time_us; }
+	bool has_boot_time() const { return _boot_time_us > 0; }
+
+	/** The simulation has moved the time */
+	bool has_started() const { return _time_us > _boot_time_us; }
+
+	int cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t time_us, int *component = nullptr);
+
+	/** @param component unregistered while the thread sleeps, and registered again by set_absolute_time() when the time comes */
+	int usleep_until(uint64_t timed_us, int *component = nullptr);
 
 	LockstepComponents &components() { return _components; }
 
@@ -70,6 +80,7 @@ private:
 		pthread_cond_t *passed_cond{nullptr};
 		pthread_mutex_t *passed_lock{nullptr};
 		uint64_t time_us{0};
+		int *component{nullptr};
 		std::atomic<bool> timeout{false};
 		std::atomic<bool> done{false};
 		std::atomic<bool> removed{true};
@@ -83,6 +94,7 @@ private:
 
 	LockstepComponents _components;
 
+	std::atomic<uint64_t> _boot_time_us{0};
 	std::atomic<uint64_t> _time_us{0};
 
 	TimedWait *_timed_waits{nullptr}; ///< head of linked list

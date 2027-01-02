@@ -1,6 +1,7 @@
 
-mavlink start -x -u 14558 -r 4000 -f -m onboard -o 14530 -p
-
 # shellcheck disable=SC2154
-mavlink stream -r 50 -s ATTITUDE_QUATERNION -u $udp_offboard_port_local
-mavlink stream -r 10 -s MOUNT_ORIENTATION -u $udp_offboard_port_local
+if [ "$PX4_SIM_NETWORK" != "none" ]; then
+	mavlink start -x -u 14558 -r 4000 -f -m onboard -o 14530 ${mavlink_broadcast_arg--p}
+	mavlink stream -r 50 -s ATTITUDE_QUATERNION -u $udp_offboard_port_local
+	mavlink stream -r 10 -s MOUNT_ORIENTATION -u $udp_offboard_port_local
+fi

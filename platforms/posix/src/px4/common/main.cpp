@@ -79,14 +79,21 @@
 #include "px4_daemon/client.h"
 #include "px4_daemon/server.h"
 #include "px4_daemon/pxh.h"
+#include "px4_daemon/sock_protocol.h"
 
-#ifdef __PX4_WINDOWS
-#include "../windows/px4/px4_windows.h"
+#include "startup_script.h"
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
 #endif
 
 #define MODULE_NAME "px4"
 
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+#define LOCK_FILE_PATH (px4_daemon::get_runtime_dir() + "/px4_lock")
+#else
 static const char *LOCK_FILE_PATH = "/tmp/px4_lock";
+#endif
 
 #ifndef PATH_MAX
 #define PATH_MAX 1024
@@ -94,6 +101,12 @@ static const char *LOCK_FILE_PATH = "/tmp/px4_lock";
 
 
 static volatile bool _exit_requested = false;
+
+#ifdef PX4_LIBRARY
+static constexpr bool owns_process = false; // it belongs to the program that uses PX4 as a library
+#else
+static constexpr bool owns_process = true;
+#endif
 
 
 namespace px4
@@ -369,7 +382,8 @@ int main(int argc, char **argv)
 			return -1;
 		}
 
-		register_sig_handler();
+		if (owns_process) { register_sig_handler(); }
+
 		set_cpu_scaling();
 
 		ret = create_dirs();
@@ -386,8 +400,14 @@ int main(int argc, char **argv)
 		px4::init_once();
 		px4::init(argc, argv, "px4");
 
+#ifdef PX4_LIBRARY
+		// No clients: they could end the program with this px4. The object keeps the output of each command, also after this function
+		px4_daemon::Pxh::set_in_program();
+		new px4_daemon::Server(instance);
+#else
 		px4_daemon::Server server(instance);
 		server.start();
+#endif
 
 		// Don't set this up until PX4 is up and running
 		ret = set_server_running(instance);
@@ -594,11 +614,7 @@ std::string get_absolute_binary_path(const std::string &argv0)
 int run_startup_script(const std::string &commands_file, const std::string &absolute_binary_path,
 		       int instance)
 {
-#ifdef __PX4_WINDOWS
-	std::string shell_command; // px4 runs the script itself
-#else
-	std::string shell_command("/bin/sh ");
-#endif
+	std::string shell_command(px4::uses_own_shell() ? "" : "/bin/sh ");
 
 	shell_command += commands_file + ' ' + std::to_string(instance);
 
@@ -643,11 +659,14 @@ int run_startup_script(const std::string &commands_file, const std::string &abso
 	int ret = 0;
 
 	if (!shell_command.empty()) {
-#ifdef __PX4_WINDOWS
-		ret = px4_windows::run_startup_script(commands_file, instance, [] { return _exit_requested; });
-#else
-		ret = system(shell_command.c_str());
+		if (px4::uses_own_shell()) {
+			ret = px4::run_startup_script(commands_file, instance, [] { return _exit_requested; });
+
+		} else {
+#if !TARGET_OS_IPHONE // it does not have system()
+			ret = system(shell_command.c_str());
 #endif
+		}
 
 		if (ret == 0) {
 			PX4_INFO("Startup script returned successfully");

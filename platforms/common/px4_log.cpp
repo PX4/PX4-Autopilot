@@ -178,7 +178,7 @@ __EXPORT void px4_log_modulename_va(int level, const char *module_name, const ch
 	}
 
 	/* publish an orb log message */
-	if (level >= _PX4_LOG_LEVEL_INFO && orb_log_message_pub) { //publish all messages
+	if (level >= _PX4_LOG_LEVEL_INFO && orb_log_message_pub && px4_lockstep_takes_part()) { //publish all messages
 
 		log_message_s log_message;
 

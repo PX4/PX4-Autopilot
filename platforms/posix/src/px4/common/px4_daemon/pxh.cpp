@@ -51,6 +51,9 @@
 #include <unistd.h>
 
 #include "pxh.h"
+#include "server.h"
+
+#include <drivers/drv_hrt.h>
 
 namespace px4_daemon
 {
@@ -118,7 +121,9 @@ int Pxh::process_line(const std::string &line, bool silently_fail)
 		// Explicitly set this nullptr.
 		arg[words.size()] = nullptr;
 
+		px4_lockstep_enter(); // while it runs a command, a thread takes part in the steps of the simulation
 		int retval = _apps[command](words.size(), arg);
+		px4_lockstep_leave();
 
 		if (retval) {
 			if (!silently_fail) {
@@ -165,8 +170,54 @@ void Pxh::_check_remote_uorb_command(std::string &line)
 	}
 }
 
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+bool Pxh::_in_program = false;
+
+void Pxh::run_remote_pxh_in_program(int remote_in_fd, int remote_out_fd)
+{
+	FILE *const out = fdopen(remote_out_fd, "w");
+	Server::CmdThreadSpecificData data{out, false}; // for get_stdout(), as for the command of a client
+	pthread_setspecific(Server::get_pthread_key(), &data);
+	std::string line;
+	char c;
+
+	while (out != nullptr && !_should_exit && read(remote_in_fd, &c, 1) > 0) {
+		if (c == '\n') {
+			fputc('\n', out);
+			_check_remote_uorb_command(line);
+
+			if (process_line(line, true) != 0) { fprintf(out, "\"%s\" has failed, or is no command\n", line.c_str()); }
+
+			line.clear();
+			fputs("pxh> ", out);
+
+		} else if (c > 3) {
+			fputc(c, out);
+			line += c;
+		}
+
+		fflush(out);
+	}
+
+	pthread_setspecific(Server::get_pthread_key(), nullptr);
+
+	if (out != nullptr) { fclose(out); }
+
+	close(remote_in_fd);
+}
+#endif
+
 void Pxh::run_remote_pxh(int remote_in_fd, int remote_out_fd)
 {
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+
+	if (_in_program) {
+		run_remote_pxh_in_program(remote_in_fd, remote_out_fd);
+		return;
+	}
+
+#endif
+
 	std::string mystr;
 	int p1[2], pipe_stdout;
 	int p2[2], pipe_stderr;

@@ -133,6 +133,12 @@ bool DatamanClient::syncHandler(const dataman_request_s &request, dataman_respon
 						break;
 					}
 				}
+
+				// Each topic holds one message, so somebody else's request or this answer to it may have overwritten ours. While a
+				// program boots PX4 time stands still, and the repetition after 100 ms would not come
+				if (px4_lockstep_has_program()) {
+					_dataman_request_pub.publish(request);
+				}
 			}
 		}
 

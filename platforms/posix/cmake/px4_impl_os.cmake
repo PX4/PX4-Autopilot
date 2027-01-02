@@ -287,6 +287,15 @@ function(px4_os_add_flags)
 			px4_windows_add_flags()
 		else()
 			add_definitions(-D__PX4_LINUX)
+
+			if(ANDROID)
+				if(ANDROID_NDK_REVISION VERSION_LESS 28 OR ANDROID_ABI STREQUAL "x86")
+					message(FATAL_ERROR "PX4 needs the Android NDK r28 or later, and does not run on 32-bit x86 (ANDROID_ABI)")
+				endif()
+
+				# Its headers warn about harmless calls too: open() with a mode that it does not need, strtok()
+				add_compile_options(-Wno-user-defined-warnings -Wno-deprecated-declarations)
+			endif()
 		endif()
 
 	endif()

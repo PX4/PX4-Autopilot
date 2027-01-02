@@ -32,6 +32,15 @@ set LOGGER_BUF 1000
 
 set RUN_MINIMAL_SHELL no
 
+# What comes over the network comes at another time in every flight, and a thread that waits for it would stop all others.
+# The variable only has an effect if a program steps PX4
+if [ "$PX4_SIM_REPEAT" = "1" ] && [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]
+then
+	echo "INFO  [init] repeatable flight: no MAVLink and no ROS 2"
+	PX4_SIM_NETWORK=none
+	PX4_ROS2_MIDDLEWARE=none
+fi
+
 set SYS_AUTOSTART=0
 
 if [ "$PX4_SIM_MODEL" = "shell" ]
@@ -246,13 +255,14 @@ then
 fi
 
 # Allow overriding parameters via env variables: export PX4_PARAM_{name}={value}
+# If a program steps PX4, one that cannot be set ends the boot. Nobody would read the error, and another vehicle would fly
 env | while IFS='=' read -r line; do
   value=${line#*=}
   name=${line%%=*}
   case $name in
-    "PX4_PARAM_"*) param set "${name#PX4_PARAM_}" "$value" ;;
+    "PX4_PARAM_"*) param set "${name#PX4_PARAM_}" "$value" fail || [ -z "$PX4_SIM_FD$PX4_SIM_PORT" ] || exit 1 ;;
   esac
-done
+done || exit 1
 
 dataman start
 
@@ -301,13 +311,13 @@ case "$PX4_ROS2_MIDDLEWARE" in
 	"")
 		;;
 	uxrce_dds)
-		param set ZENOH_ENABLE 0
+		if param greater -s ZENOH_ENABLE 0; then param set ZENOH_ENABLE 0; fi # a px4 without Zenoh has no such parameter
 		;;
 	zenoh)
 		param set ZENOH_ENABLE 1
 		;;
 	none)
-		param set ZENOH_ENABLE 0
+		if param greater -s ZENOH_ENABLE 0; then param set ZENOH_ENABLE 0; fi
 		ros2_middleware=none
 		;;
 	*)
@@ -356,7 +366,17 @@ then
 fi
 
 #user defined mavlink streams for instances can be in PATH
-. px4-rc.mavlink
+case "$PX4_SIM_NETWORK" in
+	""|localhost)
+		. px4-rc.mavlink
+		;;
+	none)
+		;;
+	*) # a word that is not known must not open the ports for everybody
+		echo "ERROR [init] Unknown PX4_SIM_NETWORK '$PX4_SIM_NETWORK', expected localhost or none"
+		exit 1
+		;;
+esac
 
 # execute autostart post script if any
 [ -e "$autostart_file".post ] && . "$autostart_file".post
@@ -371,6 +391,12 @@ fi
 if param compare -s EKF2_EN 1
 then
 	ekf2 start &
+
+	# While time stands still it finds the IMUs at once. The modules behind it start one after the other then, always in this order
+	if [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]
+	then
+		wait
+	fi
 fi
 
 if param compare -s LPE_EN 1
@@ -394,3 +420,9 @@ fi
 
 mavlink boot_complete
 replay trystart
+
+# The program that has started px4 may step it now
+if [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]
+then
+	simulator_link boot_complete
+fi

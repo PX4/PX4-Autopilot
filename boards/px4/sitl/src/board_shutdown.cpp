@@ -48,6 +48,10 @@ int board_register_power_state_notification_cb(power_button_state_notification_t
 	return 0;
 }
 
+#if !defined(__PX4_WINDOWS) // its linker does not find such a function in a static library
+/** PX4 as a library has another one, because the process belongs to a program. There is no such library on Windows */
+__attribute__((weak))
+#endif
 int board_power_off(int status)
 {
 	printf("Exiting NOW.\n");

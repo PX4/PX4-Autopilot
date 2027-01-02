@@ -72,7 +72,7 @@ repos:
         language: python
         additional_dependencies: [astyle-py==1.1.0]
         entry: Tools/astyle/check_code_style.sh
-        files: &astyle_files ^(boards|msg|platforms|src|test)/.*\.(c|cpp|h|hpp)$
+        files: &astyle_files ^(boards|msg|platforms|src|test|Tools/simulation/px4_sitl)/.*\.(c|cpp|h|hpp)$
         stages: [pre-commit]
 
       - id: astyle-fix

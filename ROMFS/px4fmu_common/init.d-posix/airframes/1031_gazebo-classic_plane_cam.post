@@ -1,1 +1,2 @@
-mavlink start -x -u 14558 -r 4000 -f -m onboard -o 14530 -p
+# shellcheck disable=SC2154
+[ "$PX4_SIM_NETWORK" != "none" ] && mavlink start -x -u 14558 -r 4000 -f -m onboard -o 14530 ${mavlink_broadcast_arg--p}

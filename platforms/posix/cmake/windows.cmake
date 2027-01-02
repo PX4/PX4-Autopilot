@@ -88,9 +88,8 @@ endfunction()
 function(px4_windows_configure_executable target)
 
 	set(source_dir ${PX4_SOURCE_DIR}/platforms/posix/src/px4/windows/px4)
-	target_sources(${target} PRIVATE ${source_dir}/main.cpp ${source_dir}/startup_script.cpp)
+	target_sources(${target} PRIVATE ${source_dir}/main.cpp)
 	target_compile_definitions(${target} PRIVATE __PX4_SITL_MAIN_OVERRIDE SITL_MAIN=px4_main) # called by the main() there
-	target_link_libraries(${target} PRIVATE px4_startup_shell)
 
 	if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
 		set_target_properties(${target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)

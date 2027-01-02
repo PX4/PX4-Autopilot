@@ -10,9 +10,26 @@ fi
 # For simulation, allow registering modes while armed for developer convenience
 param set-default COM_MODE_ARM_CHK 1
 
+# The program that has started px4 steps it, and brings the sensors unless SIH does
+if [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]; then
+	simulator_link start || exit 1
+fi
+
 if [ "$PX4_SIMULATOR" = "sihsim" ] || [ "$(param show -q SYS_AUTOSTART)" -eq "0" ]; then
     # Run SIH
     . px4-rc.sihsim
+
+elif [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]; then
+    # The sensors come with the steps. The program can leave some of them to PX4, which makes them from the ground truth
+    for sensor in $PX4_SIM_SENSORS; do
+        case "$sensor" in
+            baro) param set-default SENS_EN_BAROSIM 1; sensor_baro_sim start;;
+            gps) param set-default SENS_EN_GPSSIM 1; sensor_gps_sim start;;
+            mag) param set-default SENS_EN_MAGSIM 1; sensor_mag_sim start;;
+            airspeed) if param compare -s SENS_EN_ARSPDSIM 1; then sensor_airspeed_sim start; fi;;
+            *) echo "ERROR [init] Unknown sensor '$sensor' in PX4_SIM_SENSORS, expected baro, gps, mag or airspeed"; exit 1;;
+        esac
+    done
 
 elif [ "$PX4_SIMULATOR" = "rotorpy" ]; then
     # No simulator, possibly HITL

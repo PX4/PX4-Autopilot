@@ -9,15 +9,22 @@
  * Connects PX4's shell for startup scripts with the commands of px4.
  */
 
-#include "px4_windows.h"
+#include "startup_script.h"
 
-#include "../../common/px4_daemon/pxh.h"
-#include "../../common/px4_daemon/server.h"
-#include "../../common/startup_shell/shell.h"
 #include "apps.h"
+#include "px4_daemon/pxh.h"
+#include "px4_daemon/server.h"
+#include "startup_shell/shell.h"
+
+#include <drivers/drv_hrt.h>
 
 #include <stdio.h>
 #include <unistd.h>
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+extern char **environ; // its headers leave this to the program
+#endif
 
 namespace
 {
@@ -67,7 +74,16 @@ bool run_command(int instance, const px4_shell::Words &words, int output, int &s
 
 } // namespace
 
-int px4_windows::run_startup_script(const std::string &script, int instance, const std::function<bool()> &stop)
+bool px4::uses_own_shell()
+{
+#if defined(__PX4_WINDOWS) || defined(__ANDROID__) || TARGET_OS_IPHONE
+	return true;
+#else
+	return px4_lockstep_has_program();
+#endif
+}
+
+int px4::run_startup_script(const std::string &script, int instance, const std::function<bool()> &stop)
 {
 	// It stays until the process ends, because commands in the background can run longer than the script
 	static px4_shell::Shell &shell = *new px4_shell::Shell({
@@ -78,7 +94,7 @@ int px4_windows::run_startup_script(const std::string &script, int instance, con
 	px4_shell::Words environment;
 
 	for (char **variable = environ; *variable != nullptr; variable++) {
-		environment.push_back(*variable);
+		environment.emplace_back(*variable);
 	}
 
 	return shell.run_script(script, {std::to_string(instance)}, environment);

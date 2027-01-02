@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 688 356" width="688" height="356" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <title>Frames of your program, steps of PX4, and simulated time</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="9" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#4a5568"/>
+    </marker>
+  </defs>
+
+  <!-- White background, so that the text is readable in dark mode -->
+  <rect x="0" y="0" width="688" height="356" rx="8" ry="8" fill="#ffffff"/>
+
+  <!-- The pause, behind all rows -->
+  <rect x="334" y="20" width="128" height="282" rx="8" ry="8" fill="#fffaf0"/>
+
+  <!-- Your program -->
+  <text x="20" y="54" font-size="14" fill="#2d3748" font-weight="600">Your program</text>
+  <rect x="134" y="28" width="96" height="42" rx="6" ry="6" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="182" y="54" font-size="14" fill="#2d3748" text-anchor="middle">Frame 1</text>
+  <rect x="234" y="28" width="96" height="42" rx="6" ry="6" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="282" y="54" font-size="14" fill="#2d3748" text-anchor="middle">Frame 2</text>
+  <rect x="466" y="28" width="96" height="42" rx="6" ry="6" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="514" y="54" font-size="14" fill="#2d3748" text-anchor="middle">Frame 3</text>
+  <rect x="566" y="28" width="96" height="42" rx="6" ry="6" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="614" y="54" font-size="14" fill="#2d3748" text-anchor="middle">Frame 4</text>
+  <rect x="336" y="28" width="124" height="42" rx="6" ry="6" fill="#ffffff" stroke="#c05621" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="398" y="54" font-size="14" fill="#9c4221" font-weight="600" text-anchor="middle">Pause</text>
+
+  <!-- PX4: one box is one call of step() -->
+  <text x="20" y="130" font-size="14" fill="#2d3748" font-weight="600">PX4</text>
+  <text x="20" y="148" font-size="12" fill="#4a5568">1 step = 4 ms</text>
+  <line x1="144" y1="70" x2="144" y2="112" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="136" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="155" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="174" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="193" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <line x1="244" y1="70" x2="244" y2="112" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="236" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="255" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="274" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="293" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <line x1="476" y1="70" x2="476" y2="112" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="468" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="487" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="506" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="525" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <line x1="576" y1="70" x2="576" y2="112" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="568" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="587" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="606" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="625" y="114" width="16" height="36" rx="3" ry="3" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <text x="398" y="137" font-size="13" fill="#9c4221" text-anchor="middle">PX4 stands still</text>
+
+  <!-- Simulated time -->
+  <text x="20" y="232" font-size="14" fill="#2d3748" font-weight="600">Simulated</text>
+  <text x="20" y="250" font-size="14" fill="#2d3748" font-weight="600">time</text>
+  <line x1="132" y1="302" x2="132" y2="182" stroke="#a0aec0" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <polyline points="132,296 132,296 209,272 232,272 309,248 464,248 541,224 564,224 641,200 664,200" fill="none" stroke="#2b6cb0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="222" y="262" font-size="13" fill="#2a4365" text-anchor="end">16 ms</text>
+  <text x="398" y="238" font-size="13" fill="#2a4365" text-anchor="middle">32 ms</text>
+  <text x="554" y="214" font-size="13" fill="#2a4365" text-anchor="end">48 ms</text>
+  <text x="654" y="190" font-size="13" fill="#2a4365" text-anchor="end">64 ms</text>
+
+  <!-- Axis -->
+  <line x1="132" y1="318" x2="664" y2="318" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="398" y="340" font-size="13" fill="#4a5568" text-anchor="middle">real time</text>
+</svg>

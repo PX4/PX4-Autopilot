@@ -1,10 +1,12 @@
 #include <lockstep_scheduler/lockstep_scheduler.h>
+#include <lockstep_scheduler/lockstep_turns.h>
 #include <gtest/gtest.h>
 #include <thread>
 #include <atomic>
 #include <random>
 #include <iostream>
 #include <chrono>
+#include <cstdlib>
 
 constexpr uint64_t some_time_us = 12345678;
 
@@ -300,6 +302,16 @@ void test_usleep()
 	thread.join();
 }
 
+TEST(LockstepSchedulerTurns, AreOffByDefault) // the first test, because px4 looks at the variable only once
+{
+	// GIVEN: a px4 that a program steps, without PX4_SIM_REPEAT
+	setenv("PX4_SIM_PORT", "1", 1);
+
+	// WHEN: its threads wait and wake each other
+	// THEN: nobody gives them turns
+	EXPECT_EQ(LockstepTurns::instance(), nullptr);
+}
+
 TEST(LockstepScheduler, All)
 {
 	for (unsigned iteration = 1; iteration <= 100; ++iteration) {
@@ -376,4 +388,90 @@ TEST_F(LockstepSchedulerThreadEnd, AfterCancellation)
 	EXPECT_TRUE(thread_ends());
 	EXPECT_EQ(pthread_mutex_trylock(&_lock), 0);
 	pthread_mutex_unlock(&_lock);
+}
+
+TEST(LockstepSchedulerBoot, StartsWithTheFirstTimeOfTheSimulation)
+{
+	// GIVEN: a clock that nobody has set yet
+	LockstepScheduler ls;
+	EXPECT_EQ(ls.get_absolute_time(), 0u);
+	EXPECT_FALSE(ls.has_boot_time());
+	EXPECT_FALSE(ls.has_started());
+
+	// WHEN: the simulation says that the time is 0
+	ls.set_absolute_time(0);
+
+	// THEN: it has not started
+	EXPECT_FALSE(ls.has_started());
+
+	// WHEN: it goes on
+	ls.set_absolute_time(some_time_us);
+
+	// THEN: it has started
+	EXPECT_TRUE(ls.has_started());
+}
+
+TEST(LockstepSchedulerBoot, StandsAtTheBootTime)
+{
+	// GIVEN: a clock with a boot time that can be told from "never"
+	LockstepScheduler ls;
+	ls.set_boot_time(1);
+	EXPECT_TRUE(ls.has_boot_time());
+	EXPECT_EQ(ls.get_absolute_time(), 1u);
+	EXPECT_FALSE(ls.has_started());
+
+	// WHEN: the simulation makes its first step
+	ls.set_absolute_time(4000);
+
+	// THEN: the time is that of the step
+	EXPECT_EQ(ls.get_absolute_time(), 4000u);
+	EXPECT_TRUE(ls.has_started());
+}
+
+TEST(LockstepSchedulerSleep, StepEndsWhenTheThreadSleepsAgain)
+{
+	// GIVEN: a thread whose work belongs to the step that wakes it up
+	static constexpr int steps = 1000;
+	LockstepScheduler ls;
+	ls.set_absolute_time(some_time_us);
+	int component = ls.components().register_component(); // until the thread sleeps for the first time
+	std::atomic<int> done{0};
+	std::thread thread([&]() {
+		for (int step = 1; step <= steps; ++step) {
+			EXPECT_EQ(ls.usleep_until(some_time_us + step * 1000, &component), 0);
+			std::this_thread::yield();
+			done = step;
+		}
+
+		ls.components().unregister_component(component);
+	});
+	ls.components().wait_for_components();
+
+	for (int step = 1; step <= steps; ++step) {
+		// WHEN: the simulator sets the time and waits
+		ls.set_absolute_time(some_time_us + step * 1000);
+		ls.components().wait_for_components();
+
+		// THEN: the thread has done its work
+		ASSERT_EQ(done, step);
+	}
+
+	thread.join();
+}
+
+TEST(LockstepSchedulerSleep, KeepsItsComponentIfTheTimeHasPassed)
+{
+	// GIVEN: a thread that belongs to a step
+	LockstepScheduler ls;
+	ls.set_absolute_time(some_time_us);
+	int component = ls.components().register_component();
+	const int registered = component;
+
+	// WHEN: it wants to sleep until now
+	EXPECT_EQ(ls.usleep_until(some_time_us, &component), 0);
+
+	// THEN: it goes on, and the step still waits for it
+	EXPECT_EQ(component, registered);
+	ls.components().unregister_component(component);
+	ls.components().wait_for_components();
 }

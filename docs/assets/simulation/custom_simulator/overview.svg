@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 688 252" width="688" height="252" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <title>Your program owns PX4, and a ground control station connects to PX4</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="9" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#4a5568"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 10 7" refX="6" refY="3.5" markerWidth="5" markerHeight="4" orient="auto">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#2b6cb0"/>
+    </marker>
+    <marker id="orange" viewBox="0 0 10 7" refX="6" refY="3.5" markerWidth="5" markerHeight="4" orient="auto">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#c05621"/>
+    </marker>
+  </defs>
+
+  <!-- White background, so that the text is readable in dark mode -->
+  <rect x="0" y="20" width="688" height="252" rx="8" ry="8" fill="#ffffff"/>
+
+  <!-- Your program -->
+  <rect x="16" y="40" width="196" height="176" rx="8" ry="8" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="114" y="66" font-size="15" fill="#2d3748" font-weight="600" text-anchor="middle">Your program</text>
+  <rect x="32" y="82" width="164" height="58" rx="6" ry="6" fill="#ffffff" stroke="#a0aec0" stroke-width="2"/>
+  <text x="114" y="107" font-size="13" fill="#2d3748" text-anchor="middle">World, vehicle model,</text>
+  <text x="114" y="126" font-size="13" fill="#2d3748" text-anchor="middle">sensor models</text>
+  <rect x="32" y="154" width="164" height="46" rx="6" ry="6" fill="#ffffff" stroke="#2b6cb0" stroke-width="2"/>
+  <text x="114" y="182" font-size="13" fill="#2a4365" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">px4_sitl::Vehicle</text>
+
+  <!-- PX4 -->
+  <rect x="350" y="40" width="148" height="176" rx="8" ry="8" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="2"/>
+  <text x="424" y="66" font-size="15" fill="#2a4365" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">px4</text>
+  <text x="424" y="94" font-size="13" fill="#2a4365" text-anchor="middle">Estimators</text>
+  <text x="424" y="120" font-size="13" fill="#2a4365" text-anchor="middle">Controllers</text>
+  <text x="424" y="146" font-size="13" fill="#2a4365" text-anchor="middle">Commander</text>
+  <text x="424" y="172" font-size="13" fill="#2a4365" text-anchor="middle">Navigator</text>
+  <text x="424" y="198" font-size="13" fill="#2a4365" text-anchor="middle">Your own modules</text>
+
+  <!-- In each step -->
+  <text x="281" y="82" font-size="13" fill="#2d3748" font-weight="600" text-anchor="middle">In each step</text>
+  <text x="281" y="106" font-size="13" fill="#4a5568" text-anchor="middle">sensors, time</text>
+  <line x1="216" y1="116" x2="345" y2="116" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="346" y1="142" x2="217" y2="142" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="281" y="162" font-size="13" fill="#4a5568" text-anchor="middle">motor outputs,</text>
+  <text x="281" y="179" font-size="13" fill="#4a5568" text-anchor="middle">PX4's state</text>
+
+  <!-- Whoever connects to PX4 -->
+  <rect x="560" y="46" width="114" height="42" rx="6" ry="6" fill="#ffffff" stroke="#a0aec0" stroke-width="2"/>
+  <text x="617" y="72" font-size="13" fill="#2d3748" text-anchor="middle">QGroundControl</text>
+  <line x1="502" y1="67" x2="555" y2="67" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <rect x="560" y="106" width="114" height="42" rx="6" ry="6" fill="#ffffff" stroke="#a0aec0" stroke-width="2"/>
+  <text x="617" y="132" font-size="13" fill="#2d3748" text-anchor="middle">MAVSDK</text>
+  <line x1="502" y1="127" x2="555" y2="127" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <rect x="560" y="166" width="114" height="42" rx="6" ry="6" fill="#ffffff" stroke="#a0aec0" stroke-width="2"/>
+  <text x="617" y="192" font-size="13" fill="#2d3748" text-anchor="middle">ROS 2</text>
+  <line x1="502" y1="187" x2="555" y2="187" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+
+  <!-- What belongs together -->
+  <path d="M 16 230 L 16 238 L 498 238 L 498 230" fill="none" stroke="#4a5568" stroke-width="1.5"/>
+  <text x="257" y="257" font-size="13" fill="#4a5568" text-anchor="middle">start() and stop(): PX4 begins and ends with your program</text>
+  <text x="617" y="238" font-size="13" fill="#4a5568" text-anchor="middle">Missions, modes,</text>
+  <text x="617" y="257" font-size="13" fill="#4a5568" text-anchor="middle">parameters</text>
+</svg>
