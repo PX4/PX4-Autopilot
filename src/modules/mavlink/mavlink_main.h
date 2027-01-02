@@ -75,6 +75,7 @@
 #include <uORB/SubscriptionInterval.hpp>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/radio_status.h>
+#include <uORB/topics/sensor_gps.h>
 #include <uORB/topics/telemetry_status.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_command_ack.h>
@@ -545,7 +546,7 @@ public:
 private:
 	MavlinkReceiver 	_receiver;
 
-	MavlinkSignControl	_sign_control{};
+	MavlinkSignControl	_sign_control;
 
 	int			_instance_id{-1};
 	int			_task_id{-1};
@@ -786,6 +787,8 @@ private:
 	 * @return false if a failure to save it has to be reported
 	 */
 	bool save_signing_timestamp();
+	void update_signing_clock();
+	uORB::Subscription _signing_gps_sub{ORB_ID(vehicle_gps_position)};
 
 	/**
 	 * Main mavlink task.

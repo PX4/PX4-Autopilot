@@ -40,6 +40,9 @@
 
 #include "mavlink_sign_control.h"
 #include <containers/LockGuard.hpp>
+#include <drivers/drv_sensor.h>
+#include <lib/drivers/device/Device.hpp>
+#include <uORB/topics/sensor_gps.h>
 #include <sys/stat.h>
 
 // Shared by all instances so that a signed message cannot be replayed on another link.
@@ -68,12 +71,84 @@ static const uint32_t unsigned_traffic_messages[] = {
 	MAVLINK_MSG_ID_COLLISION
 };
 
-MavlinkSignControl::MavlinkSignControl()
+static constexpr uint64_t signing_epoch_s = 1420070400ULL; // 2015-01-01 UTC
+static constexpr uint64_t usec_per_tick = 10;
+// Leave room for the restart margin in a 48-bit timestamp.
+static constexpr uint64_t signing_limit_us = ((1ULL << 48) - 1 - MavlinkSignControl::SAVE_MARGIN) * usec_per_tick;
+
+hrt_abstime MavlinkSigningClock::monotonic_time()
 {
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+	// The RTC and the ground station follow host time even if the simulation runs faster.
+	timespec ts{};
+	return system_clock_gettime(CLOCK_MONOTONIC, &ts) == 0 ? ts_to_abstime(&ts) : 0;
+#else
+	return hrt_absolute_time();
+#endif
 }
 
-MavlinkSignControl::~MavlinkSignControl()
+void MavlinkSigningClock::init(const timespec &utc, hrt_abstime now)
 {
+	if (now != 0 && utc.tv_sec > 0 && static_cast<uint64_t>(utc.tv_sec) <= signing_epoch_s + signing_limit_us / 1000000
+	    && utc.tv_nsec >= 0 && utc.tv_nsec < 1000000000L) {
+		advance(static_cast<uint64_t>(utc.tv_sec) * 1000000 + utc.tv_nsec / 1000, now);
+	}
+}
+
+void MavlinkSigningClock::advance(uint64_t unix_usec, hrt_abstime sample_time)
+{
+	constexpr uint64_t epoch = signing_epoch_s * 1000000;
+
+	if (unix_usec > epoch && unix_usec - epoch > sample_time
+	    && unix_usec - epoch < signing_limit_us) {
+		_utc_offset_us = math::max(_utc_offset_us, unix_usec - epoch - sample_time);
+	}
+}
+
+void MavlinkSigningClock::update(const sensor_gps_s &sample, hrt_abstime now, hrt_abstime sensor_now)
+{
+	const auto &gps = sample;
+	device::Device::DeviceId id{};
+	id.devid = gps.device_id;
+
+	if (gps.timestamp == 0 || gps.timestamp > sensor_now || sensor_now - gps.timestamp > 1000000
+	    || gps.fix_type < sensor_gps_s::FIX_TYPE_3D || gps.fix_type > sensor_gps_s::FIX_TYPE_RTK_FIXED
+	    || gps.spoofing_state == sensor_gps_s::SPOOFING_STATE_DETECTED || gps.jamming_state == sensor_gps_s::JAMMING_STATE_DETECTED
+	    || gps.authentication_state == sensor_gps_s::AUTHENTICATION_STATE_ERROR
+	    || id.devid == 0 || id.devid_s.devtype == DRV_GPS_DEVTYPE_SIM
+	    || id.devid_s.bus_type == device::Device::DeviceBusType_SIMULATION
+	    || id.devid_s.bus_type == device::Device::DeviceBusType_MAVLINK) {
+		return;
+	}
+
+	// The relative time is signed. Compute age in the sensor clock domain before applying it to host time.
+	const int64_t age = static_cast<int64_t>(sensor_now - gps.timestamp) - gps.timestamp_time_relative;
+
+	if (now != 0 && age >= 0 && age <= 2000000 && static_cast<uint64_t>(age) <= math::min(sensor_now, now)) {
+		advance(gps.time_utc_usec, now - age);
+	}
+}
+
+uint64_t MavlinkSigningClock::timestamp(hrt_abstime now) const
+{
+	if (now == 0 || _utc_offset_us == 0 || now >= signing_limit_us - _utc_offset_us) {
+		return 0;
+	}
+
+	return (_utc_offset_us + now) / usec_per_tick;
+}
+
+void MavlinkSignControl::update_clock(hrt_abstime now, hrt_abstime sensor_now, const sensor_gps_s *sample)
+{
+	LockGuard lg{_streams_mutex};
+
+	if (sample) {
+		_clock.update(*sample, now, sensor_now);
+	}
+
+	if (_is_signing_initialized) {
+		_mavlink_signing.timestamp = math::max(_mavlink_signing.timestamp, _clock.timestamp(now));
+	}
 }
 
 void MavlinkSignControl::start(int instance_id, mavlink_status_t *mavlink_status,
@@ -226,6 +301,7 @@ void MavlinkSignControl::reload_key()
 void MavlinkSignControl::_update_signing_state()
 {
 	if (_is_signing_initialized) {
+		update_clock(MavlinkSigningClock::monotonic_time(), 0, nullptr);
 		_mavlink_signing.flags = MAVLINK_SIGNING_FLAG_SIGN_OUTGOING;
 		_mavlink_status->signing = &_mavlink_signing;
 		_mavlink_status->signing_streams = &global_mavlink_signing_streams;

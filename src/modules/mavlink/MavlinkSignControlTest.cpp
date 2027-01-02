@@ -58,6 +58,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <drivers/drv_sensor.h>
+#include <lib/drivers/device/Device.hpp>
+#include <uORB/topics/sensor_gps.h>
+
 #include "mavlink_sign_control.h"
 
 using Key = std::array<uint8_t, MAVLINK_SECRET_KEY_LENGTH>;
@@ -107,7 +111,12 @@ static uint64_t signingTimestamp(const std::vector<uint8_t> &bytes)
 class Instance
 {
 public:
-	Instance() { _sign_control.start(0, &_status, [](const mavlink_status_t *, uint32_t) { return false; }); }
+	explicit Instance(MavlinkSigningClock *clock = nullptr) : _sign_control(clock ? * clock : _own_clock)
+	{
+		_sign_control.start(0, &_status, [](const mavlink_status_t *, uint32_t) { return false; });
+	}
+
+	void updateClock(hrt_abstime now, const sensor_gps_s *sample) { _sign_control.update_clock(now, now, sample); }
 
 	bool accepts(const std::vector<uint8_t> &bytes)
 	{
@@ -162,6 +171,7 @@ public:
 
 private:
 	static hrt_abstime _now;
+	MavlinkSigningClock _own_clock;
 	MavlinkSignControl _sign_control;
 	mavlink_status_t _status{};
 	mavlink_message_t _buffer{};
@@ -801,5 +811,202 @@ TEST_F(MavlinkSignControlTest, EchoOfOwnMessageIsNotStored)
 	_instance->save();
 
 	// THEN: its own time is not stored
+	EXPECT_EQ(readKeyFile().timestamp, NOW);
+}
+
+static constexpr uint64_t UNIX_EPOCH_S = 1420070400;
+static constexpr hrt_abstime SAMPLE_TIME = 3000000;
+static constexpr uint64_t FIX_UTC_US = (UNIX_EPOCH_S + 378144000) * 1000000ULL;
+
+TEST(MavlinkSigningClockTest, WithoutUtcThereIsNoClock)
+{
+	// GIVEN: no real-time clock or a date before the MAVLink epoch
+	MavlinkSigningClock clock;
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME), 0u);
+
+	// WHEN: reading the monotonic clock fails
+	clock.init({1700000000, 0}, 0);
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME), 0u);
+
+	// WHEN: the RTC has its reset value or the reading is out of range
+	for (const timespec &utc : {
+		     timespec{}, timespec{946684800, 0}, timespec{UNIX_EPOCH_S, 0},
+		     timespec{1700000000, -1}, timespec{1700000000, 1000000000L}
+	     }) {
+		clock.init(utc, SAMPLE_TIME);
+
+		// THEN: elapsed boot time is never interpreted as UTC
+		EXPECT_EQ(clock.timestamp(2 * SAMPLE_TIME), 0u);
+	}
+}
+
+TEST(MavlinkSigningClockTest, TenMicrosecondTicks)
+{
+	// GIVEN: a reading nine microseconds into a tick
+	MavlinkSigningClock clock;
+	clock.init({UNIX_EPOCH_S + 100, 9999}, SAMPLE_TIME);
+
+	// WHEN: a second link opens later
+	// THEN: it uses the same epoch and only complete ticks
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME), 100 * SECOND);
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME + 1), 100 * SECOND + 1);
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME + 1000000), 101 * SECOND);
+}
+
+static sensor_gps_s positionWithTime()
+{
+	sensor_gps_s sample{};
+	auto &gps = sample;
+	device::Device::DeviceId id{};
+	id.devid_s.bus_type = device::Device::DeviceBusType_SERIAL;
+	gps.device_id = id.devid;
+	gps.timestamp = SAMPLE_TIME;
+	gps.time_utc_usec = FIX_UTC_US;
+	gps.fix_type = sensor_gps_s::FIX_TYPE_3D;
+	return sample;
+}
+
+TEST(MavlinkSigningClockTest, IgnoreInvalidOrSimulatedTime)
+{
+	// GIVEN: a receiver reporting UTC after boot
+	MavlinkSigningClock clock;
+	const auto ignored = [&clock](sensor_gps_s sample) {
+		clock.update(sample, SAMPLE_TIME, SAMPLE_TIME);
+		EXPECT_EQ(clock.timestamp(SAMPLE_TIME), 0u);
+	};
+
+	// WHEN: the sample is unusable, stale, extrapolated, synthetic or outside the 48-bit range
+	// THEN: none supplies a time
+	auto sample = positionWithTime();
+	auto &gps = sample;
+	gps.time_utc_usec = 0;
+	ignored(sample);
+	gps.time_utc_usec = UINT64_MAX;
+	ignored(sample);
+	gps.time_utc_usec = UNIX_EPOCH_S * 1000000ULL + (1ULL << 48) * 10;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.device_id = 0;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.timestamp = 1;
+	ignored(sample);
+	gps.timestamp = SAMPLE_TIME + 1;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.timestamp_time_relative = 1;
+	ignored(sample);
+	gps.timestamp_time_relative = -2000001;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.fix_type = sensor_gps_s::FIX_TYPE_EXTRAPOLATED;
+	ignored(sample);
+	gps.fix_type = sensor_gps_s::FIX_TYPE_2D;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.spoofing_state = sensor_gps_s::SPOOFING_STATE_DETECTED;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.authentication_state = sensor_gps_s::AUTHENTICATION_STATE_ERROR;
+	ignored(sample);
+	sample = positionWithTime();
+	gps.jamming_state = sensor_gps_s::JAMMING_STATE_DETECTED;
+	ignored(sample);
+	sample = positionWithTime();
+	device::Device::DeviceId id{};
+	id.devid_s.devtype = DRV_GPS_DEVTYPE_SIM;
+	gps.device_id = id.devid;
+	ignored(sample);
+	id.devid_s.devtype = 0;
+	id.devid_s.bus_type = device::Device::DeviceBusType_MAVLINK;
+	gps.device_id = id.devid;
+	ignored(sample);
+
+}
+
+TEST(MavlinkSigningClockTest, GpsTimeAdvancesAndNeverStepsBack)
+{
+	// GIVEN: UTC becomes available after a fix. Its measurement precedes publication by 20 ms.
+	MavlinkSigningClock clock;
+	auto sample = positionWithTime();
+	auto &gps = sample;
+	gps.timestamp_time_relative = -20000;
+	clock.update(sample, SAMPLE_TIME, SAMPLE_TIME);
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME), NOW + 2000);
+
+	// WHEN: a subsequent fix gives an earlier UTC, then the receiver stops
+	gps.time_utc_usec -= 1000000;
+	clock.update(sample, SAMPLE_TIME, SAMPLE_TIME);
+
+	// THEN: signing time continues on the monotonic clock
+	EXPECT_EQ(clock.timestamp(SAMPLE_TIME + 1000000), NOW + SECOND + 2000);
+}
+
+TEST(MavlinkSigningClockTest, SensorAgeAndHostUptimeUseSeparateClocks)
+{
+	// GIVEN: a 100 ms old fix in a simulation with 3 s elapsed on a host up for 10 days
+	MavlinkSigningClock clock;
+	constexpr hrt_abstime host = 10ULL * 86400 * 1000000;
+	auto sample = positionWithTime();
+
+	// WHEN: the sensor timestamp and the time since boot have different origins
+	clock.update(sample, host, SAMPLE_TIME + 100000);
+
+	// THEN: advance only by the age of the fix and elapsed host time
+	EXPECT_EQ(clock.timestamp(host), NOW + SECOND / 10);
+	EXPECT_EQ(clock.timestamp(host + 1000000), NOW + SECOND + SECOND / 10);
+}
+
+TEST_F(MavlinkSignControlTest, StartWithLaterOfRtcAndStoredTime)
+{
+	// GIVEN: the key file is older than the real-time clock
+	MavlinkSigningClock clock;
+	clock.init({UNIX_EPOCH_S + 378144100, 0}, MavlinkSigningClock::monotonic_time());
+
+	// WHEN: the link starts, then a second link starts with an earlier clock
+	Instance first{&clock};
+	MavlinkSigningClock earlier;
+	earlier.init({UNIX_EPOCH_S + 378144000, 0}, MavlinkSigningClock::monotonic_time());
+	Instance second{&earlier};
+
+	// THEN: the reboot margin belongs only to the stored time. Neither sample rewrites the file.
+	const uint64_t first_time = signingTimestamp(first.telemetry());
+	EXPECT_GE(first_time, NOW + 100 * SECOND);
+	EXPECT_LT(first_time, NOW + 100 * SECOND + MavlinkSignControl::SAVE_MARGIN);
+	EXPECT_EQ(signingTimestamp(second.telemetry()), NOW + MavlinkSignControl::SAVE_MARGIN + 1);
+	EXPECT_EQ(readKeyFile().timestamp, NOW);
+}
+
+TEST_F(MavlinkSignControlTest, GpsTimeDoesNotWriteTheKeyFile)
+{
+	// GIVEN: an active link without an RTC
+	auto sample = positionWithTime();
+	sample.time_utc_usec += 3600ULL * 1000000;
+
+	// WHEN: the first usable GNSS sample arrives
+	_instance->updateClock(SAMPLE_TIME, &sample);
+	EXPECT_TRUE(_instance->save());
+
+	// THEN: outgoing telemetry has UTC, but no new message arrived from a station
+	EXPECT_EQ(signingTimestamp(_instance->telemetry()), NOW + 3600 * SECOND);
+	EXPECT_EQ(readKeyFile().timestamp, NOW);
+}
+
+TEST_F(MavlinkSignControlTest, LinkOpenedAfterLossOfFixSharesTheClock)
+{
+	// GIVEN: a receiver supplies UTC to one link
+	MavlinkSigningClock clock;
+	Instance first{&clock};
+	auto sample = positionWithTime();
+	sample.time_utc_usec += 3600ULL * 1000000;
+	const hrt_abstime now = MavlinkSigningClock::monotonic_time();
+	sample.timestamp = now;
+	first.updateClock(now, &sample);
+
+	// WHEN: another link starts without an RTC or another fix
+	Instance second{&clock};
+
+	// THEN: its first telemetry uses the same source of time
+	EXPECT_GE(signingTimestamp(second.telemetry()), NOW + 3600 * SECOND);
 	EXPECT_EQ(readKeyFile().timestamp, NOW);
 }
