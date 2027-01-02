@@ -36,6 +36,7 @@
  * Run this test only using make tests TESTFILTER=zero_order_hover_thrust_ekf
  */
 
+#include <cmath>
 #include <gtest/gtest.h>
 #include <matrix/matrix/math.hpp>
 #include <random>
@@ -56,10 +57,6 @@ public:
 		float accel_noise_var;
 	};
 
-	ZeroOrderHoverThrustEkfTest()
-	{
-		_random_generator.seed(42);
-	}
 	float computeAccelFromThrustAndHoverThrust(float thrust, float hover_thrust);
 	Status runEkf(float hover_thrust_true, float thrust, float time, float accel_noise = 0.f,
 		      float thr_noise = 0.f);
@@ -67,8 +64,18 @@ public:
 private:
 	static constexpr float _dt = 0.02f;
 
-	std::normal_distribution<float> _standard_normal_distribution;
-	std::default_random_engine _random_generator; // Pseudo-random generator with constant seed
+	// std::normal_distribution can give a different noise history for each C++ library.
+	// Use the same mt19937 sequence and Box-Muller transform on every platform.
+	float noise()
+	{
+		constexpr double range = static_cast<double>(std::mt19937::max()) + 1.;
+		// The midpoint of each interval keeps both draws strictly inside (0, 1).
+		const double u1 = (_random_generator() + 0.5) / range;
+		const double u2 = (_random_generator() + 0.5) / range;
+		return static_cast<float>(std::sqrt(-2. * std::log(u1)) * std::cos(2. * M_PI * u2));
+	}
+
+	std::mt19937 _random_generator{42};
 
 protected:
 	ZeroOrderHoverThrustEkf _ekf{};
@@ -88,9 +95,9 @@ ZeroOrderHoverThrustEkfTest::Status ZeroOrderHoverThrustEkfTest::runEkf(float ho
 
 	for (float t = 0.f; t <= time; t += _dt) {
 		_ekf.predict(_dt);
-		float noisy_thrust =  thrust + thr_noise * _standard_normal_distribution(_random_generator);
+		float noisy_thrust = thrust + thr_noise * noise();
 		float accel_theory = computeAccelFromThrustAndHoverThrust(thrust, hover_thrust_true);
-		float noisy_accel =  accel_theory + accel_noise * _standard_normal_distribution(_random_generator);
+		float noisy_accel = accel_theory + accel_noise * noise();
 		_ekf.fuseAccZ(noisy_accel, noisy_thrust);
 	}
 
