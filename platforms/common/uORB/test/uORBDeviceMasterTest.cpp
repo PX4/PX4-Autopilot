@@ -17,6 +17,7 @@
 #include <uORB/uORB.h>
 #include <uORB/uORBUtils.hpp>
 
+#include <chrono>
 #include <thread>
 #include <unistd.h>
 
@@ -31,10 +32,16 @@ namespace test
  */
 [[noreturn]] static void create_topics(bool (*subscribe)(const orb_metadata *topic))
 {
+#ifdef _WIN32
+	// Windows has no alarm(). Give each child a minute to finish all its topics.
+	std::thread([]() { std::this_thread::sleep_for(std::chrono::seconds{60}); _exit(1); }).detach();
+#endif
 	bool is_good = uorb_start() == 0;
 
 	for (size_t i = 0; i < orb_topics_count(); i++) {
+#ifndef _WIN32
 		alarm(30); // for each topic, because a build with sanitizers can need longer for all of them
+#endif
 		const orb_metadata *const topic = orb_get_topics()[i];
 		char path[orb_maxpath];
 		is_good = uORB::Utils::node_mkpath(path, topic) == PX4_OK && is_good;
