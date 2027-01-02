@@ -49,6 +49,7 @@
 
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
+#include <uORB/SubscriptionCallback.hpp>
 #include <uORB/SubscriptionInterval.hpp>
 #include <uORB/topics/logger_status.h>
 #include <uORB/topics/log_message.h>
@@ -81,6 +82,68 @@ struct LoggerSubscription : public uORB::SubscriptionInterval {
 	uint8_t msg_id{MSG_ID_INVALID};
 	bool enabled{true}; ///< if false, the topic is not written to the log
 };
+
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+/**
+ * Holds simulated time from a publication of the polled topic until the logger has handled it, so that the log is
+ * complete at any simulation speed. The logger must not hold time between publications: it waits for time itself then,
+ * and nothing guarantees that the topic is published in every simulation step.
+ */
+class LockstepHold : public uORB::SubscriptionCallback
+{
+public:
+	LockstepHold() : uORB::SubscriptionCallback(nullptr) {}
+	~LockstepHold() override { stop(); }
+
+	bool start(const orb_metadata *meta)
+	{
+		_subscription = uORB::Subscription(meta);
+		return registerCallback();
+	}
+
+	void stop()
+	{
+		unregisterCallback();
+		release();
+		acquire();
+		release();
+	}
+
+	/// Runs on the publishing thread, while its own work still holds time (e.g. the work queue it runs on)
+	void call(unsigned generation) override
+	{
+		if (_published.load() == 0) {
+			_published.store(px4_lockstep_register_component());
+		}
+	}
+
+	/// Start to handle everything published so far. Copy the polled topic before: a publication after the copy makes
+	/// the next poll return at once.
+	void acquire() { _handling = _published.fetch_and(0); }
+
+	/// Everything published before acquire() is handled
+	void release()
+	{
+		px4_lockstep_unregister_component(_handling);
+		_handling = 0;
+	}
+
+private:
+	px4::atomic_int _published{0}; ///< lockstep component of the publications the logger has not started to handle
+	int _handling{0}; ///< lockstep component of the publications the logger is handling
+};
+
+#else
+
+class LockstepHold
+{
+public:
+	bool start(const orb_metadata *) { return true; }
+	void stop() {}
+	void acquire() {}
+	void release() {}
+};
+#endif // ENABLE_LOCKSTEP_SCHEDULER
 
 class Logger : public ModuleBase, public ModuleParams
 {
@@ -408,7 +471,7 @@ private:
 	uORB::PublicationMulti<logger_status_s>		_logger_status_pub[(int)LogType::Count] { ORB_ID(logger_status), ORB_ID(logger_status) };
 
 	hrt_abstime					_logger_status_last {0};
-	int						_lockstep_component{-1};
+	LockstepHold					_lockstep_hold; ///< only used when polling on a topic
 
 	size_t						_max_log_file_size {0}; ///< max log file size in bytes (0 = unlimited)
 
@@ -431,11 +494,11 @@ private:
 		(ParamInt<px4::params::SDLOG_MISSION>) _param_sdlog_mission,
 		(ParamBool<px4::params::SDLOG_BOOT_BAT>) _param_sdlog_boot_bat,
 		(ParamBool<px4::params::SDLOG_UUID>) _param_sdlog_uuid
-#if defined(PX4_CRYPTO)
+		PARAMS_IF(PX4_CRYPTO)
 		, (ParamInt<px4::params::SDLOG_ALGORITHM>) _param_sdlog_algorithm,
 		(ParamInt<px4::params::SDLOG_KEY>) _param_sdlog_key,
 		(ParamInt<px4::params::SDLOG_EXCH_KEY>) _param_sdlog_exch_key
-#endif // PX4_CRYPTO
+		PARAMS_ENDIF // PX4_CRYPTO
 	)
 };
 

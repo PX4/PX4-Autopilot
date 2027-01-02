@@ -81,8 +81,6 @@ const msp_message_descriptor_t msp_message_descriptors[MSP_DESCRIPTOR_COUNT] = {
 
 bool MspV1::Send(const uint8_t message_id, const void *payload)
 {
-	uint32_t payload_size = 0;
-
 	msp_message_descriptor_t *desc = nullptr;
 
 	for (int i = 0; i < MSP_DESCRIPTOR_COUNT; i++) {
@@ -100,34 +98,19 @@ bool MspV1::Send(const uint8_t message_id, const void *payload)
 		return false;
 	}
 
-	payload_size = desc->message_size;
-
-	uint8_t packet[MSP_FRAME_START_SIZE + payload_size + MSP_CRC_SIZE];
-	uint8_t crc;
-
-	packet[0] = '$';
-	packet[1] = 'M';
-	packet[2] = '>';
-	packet[3] = payload_size;
-	packet[4] = message_id;
-
-	crc = payload_size ^ message_id;
-
-	memcpy(packet + MSP_FRAME_START_SIZE, payload, payload_size);
-
-	for (uint32_t i = 0; i < payload_size; i ++) {
-		crc ^= packet[MSP_FRAME_START_SIZE + i];
-	}
-
-	packet[MSP_FRAME_START_SIZE + payload_size] = crc;
-
-	int packet_size =  MSP_FRAME_START_SIZE + payload_size + MSP_CRC_SIZE;
-	return  write(_fd, packet, packet_size) == packet_size;
+	return Send(message_id, payload, desc->message_size);
 }
 
 bool MspV1::Send(const uint8_t message_id, const void *payload, uint32_t payload_size)
 {
-	uint8_t packet[MSP_FRAME_START_SIZE + payload_size + MSP_CRC_SIZE];
+	// the largest message
+	static constexpr uint32_t MAX_PAYLOAD_SIZE = sizeof(msp_osd_config_t);
+
+	if (payload_size > MAX_PAYLOAD_SIZE) {
+		return false;
+	}
+
+	uint8_t packet[MSP_FRAME_START_SIZE + MAX_PAYLOAD_SIZE + MSP_CRC_SIZE];
 	uint8_t crc;
 
 	packet[0] = '$';

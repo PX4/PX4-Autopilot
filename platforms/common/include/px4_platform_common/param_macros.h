@@ -248,3 +248,13 @@ output('''
 #define STRIP(x) EAT x
 // Show the type without parenthesis
 #define PAIR(x) REM x
+
+// Expand to `yes` if `option` is defined as 1, otherwise to `no`
+#define PARAMS_SELECT(option, yes, no) PARAMS_SELECT_H1(option, yes, no)
+#define PARAMS_SELECT_H1(value, yes, no) PARAMS_SELECT_H2(PARAMS_SELECT_PROBE_ ## value yes, no, )
+#define PARAMS_SELECT_H2(...) PARAMS_SELECT_H3(__VA_ARGS__)
+#define PARAMS_SELECT_H3(probe, result, ...) result
+#define PARAMS_SELECT_PROBE_1 ,
+
+// Opens the parenthesis one expansion after PARAMS_IF, so that PARAMS_ENDIF closes it
+#define PARAMS_OPEN (

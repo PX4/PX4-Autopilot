@@ -67,7 +67,9 @@ set_property(SOURCE logged_topics.cpp util_parse.cpp APPEND PROPERTY
 	COMPILE_OPTIONS "$<$<CONFIG:MinSizeRel>:-Os>"
 )
 
+px4_add_functional_gtest(SRC LogWriterFileStopTest.cpp LINKLIBS modules__logger version)
 px4_add_unit_gtest(SRC ULogMessagesTest.cpp)
+px4_add_functional_gtest(SRC LogWriterFileTest.cpp LINKLIBS modules__logger version)
 
 if(BUILD_TESTING)
 	# Separate library for pure parsing functions (testable without PX4 dependencies)

@@ -91,7 +91,7 @@ int
 test_file(int argc, char *argv[])
 {
 	const unsigned iterations = 2;
-	const unsigned alignments = 33;
+	enum { alignments = 33, max_chunk_size = 1500 };
 
 	/* check if microSD card is mounted */
 	struct stat buffer;
@@ -102,7 +102,7 @@ test_file(int argc, char *argv[])
 	}
 
 	/* perform tests for a range of chunk sizes */
-	int chunk_sizes[] = {1, 5, 8, 13, 16, 32, 33, 64, 70, 128, 133, 256, 300, 512, 555, 1024, 1500};
+	int chunk_sizes[] = {1, 5, 8, 13, 16, 32, 33, 64, 70, 128, 133, 256, 300, 512, 555, 1024, max_chunk_size};
 
 	for (unsigned c = 0; c < (sizeof(chunk_sizes) / sizeof(chunk_sizes[0])); c++) {
 
@@ -113,7 +113,7 @@ test_file(int argc, char *argv[])
 			printf("\n");
 			printf("----- alignment test: %u bytes -----\n", a);
 
-			uint8_t write_buf[chunk_sizes[c] + alignments] __attribute__((aligned(64)));
+			_Alignas(64) uint8_t write_buf[max_chunk_size + alignments];
 
 			/* fill write buffer with known values */
 			for (size_t i = 0; i < sizeof(write_buf); i++) {
@@ -121,7 +121,7 @@ test_file(int argc, char *argv[])
 				write_buf[i] = i + 11;
 			}
 
-			uint8_t read_buf[chunk_sizes[c] + alignments] __attribute__((aligned(64)));
+			_Alignas(64) uint8_t read_buf[max_chunk_size + alignments];
 			hrt_abstime start, end;
 
 			int fd = open(PX4_STORAGEDIR "/testfile", O_TRUNC | O_WRONLY | O_CREAT, 0600);

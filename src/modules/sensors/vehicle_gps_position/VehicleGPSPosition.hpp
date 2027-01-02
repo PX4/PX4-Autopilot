@@ -202,7 +202,7 @@ private:
 		(ParamFloat<px4::params::SENS_GNSS1_OFFX>) _param_sens_gnss1_offx,
 		(ParamFloat<px4::params::SENS_GNSS1_OFFY>) _param_sens_gnss1_offy,
 		(ParamFloat<px4::params::SENS_GNSS1_OFFZ>) _param_sens_gnss1_offz,
-#if defined(CONFIG_SENSORS_VEHICLE_GNSS_HEADING)
+		PARAMS_IF(CONFIG_SENSORS_VEHICLE_GNSS_HEADING)
 		(ParamInt<px4::params::SENS_GNSS0_HDG>) _param_sens_gnss0_hdg,
 		(ParamFloat<px4::params::SENS_GNSS0_AUXX>) _param_sens_gnss0_auxx,
 		(ParamFloat<px4::params::SENS_GNSS0_AUXY>) _param_sens_gnss0_auxy,
@@ -211,7 +211,7 @@ private:
 		(ParamFloat<px4::params::SENS_GNSS1_AUXX>) _param_sens_gnss1_auxx,
 		(ParamFloat<px4::params::SENS_GNSS1_AUXY>) _param_sens_gnss1_auxy,
 		(ParamFloat<px4::params::SENS_GNSS1_AUXZ>) _param_sens_gnss1_auxz,
-#endif // CONFIG_SENSORS_VEHICLE_GNSS_HEADING
+		PARAMS_ENDIF // CONFIG_SENSORS_VEHICLE_GNSS_HEADING
 		(ParamInt<px4::params::SENS_GNSS0_DELAY>) _param_sens_gnss0_delay,
 		(ParamInt<px4::params::SENS_GNSS1_DELAY>) _param_sens_gnss1_delay,
 		(ParamInt<px4::params::GNSS_CHECK>) _param_gnss_check,

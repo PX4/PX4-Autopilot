@@ -956,6 +956,8 @@
   - [Community Supported Developer Setup](advanced/community_supported_dev_env.md)
     - [Arch Linux](dev_setup/dev_env_linux_arch.md)
     - [CentOS Linux](dev_setup/dev_env_linux_centos.md)
+    - [Windows Native (CMD/PowerShell)](dev_setup/dev_env_windows_native.md)
+      - [Maintaining Windows Native Support](dev_setup/dev_env_windows_native_maintenance.md)
     - [Qt Creator IDE](dev_setup/qtcreator.md)
     - [Simulators](simulation/community_supported_simulators.md)
       - [AirSim Simulation](sim_airsim/index.md)

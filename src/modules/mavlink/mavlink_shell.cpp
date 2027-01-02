@@ -233,7 +233,7 @@ size_t MavlinkShell::available()
 {
 	int ret = 0;
 
-	if (ioctl(_from_shell_fd, FIONREAD, (unsigned long)&ret) == OK) {
+	if (ioctl(_from_shell_fd, FIONREAD, (px4_ioctl_arg_t)&ret) == OK) {
 		return ret;
 	}
 

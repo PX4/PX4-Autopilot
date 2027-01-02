@@ -231,6 +231,7 @@ Files in other formats, with other sample types or without an EPSG code can be c
 
 ::: info
 Terrain support is optional and only available in SITL, not when [running SIH on flight controller hardware](#sih-on-flight-controller-hardware).
+It is not included in the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md).
 The [prebuilt](../simulation/px4_sitl_prebuilt_packages.md) `px4` package for Ubuntu 24.04 and the `px4io/px4-sitl` container are built with it.
 Ubuntu 22.04 does not support it, either in the package or when building from source.
 Without it, SIH reports an error and does not start if `PX4_SIH_TERRAIN` is set.
@@ -279,6 +280,10 @@ QGC auto-connects on port **14550** by default. MAVSDK connects on **14540**. No
 
 SIH supports multi-vehicle simulation using PX4's instance system.
 Each instance gets unique MAVLink ports, a unique system ID, and a separate DDS namespace.
+
+::: info
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), see [Multiple Instances](../dev_setup/dev_env_windows_native.md#multiple-instances) instead.
+:::
 
 To launch multiple SIH vehicles, first build:
 

@@ -63,65 +63,44 @@ static char isvalidopt(char p, const char *options, int *takesarg)
 // reorder argv and put non-options at the end
 static int reorder(int argc, char **argv, const char *options)
 {
-	char *tmp_argv[argc];
-	char c;
-	int idx = 1;
-	int tmpidx = 1;
 	int takesarg;
 
-	// move the options to the front
-	while (idx < argc && argv[idx] != 0) {
+	// check all options first, argv does not change if one of them is wrong
+	for (int idx = 1; idx < argc && argv[idx] != 0; idx++) {
 		if (argv[idx][0] == '-') {
-			c = isvalidopt(argv[idx][1], options, &takesarg);
-
-			if (c == '?') {
+			if (isvalidopt(argv[idx][1], options, &takesarg) == '?') {
 				return 1;
 			}
 
-			tmp_argv[tmpidx] = argv[idx];
-			tmpidx++;
+			idx += takesarg;
 
-			if (takesarg) {
-				if (idx + 1 >= argc) { //Error: option takes an argument, but there is no more argument
-					return 1;
+			if (idx >= argc) { //Error: option takes an argument, but there is no more argument
+				return 1;
+			}
+		}
+	}
+
+	int options_end = 1;
+
+	for (int idx = 1; idx < argc && argv[idx] != 0; idx++) {
+		if (argv[idx][0] == '-') {
+			isvalidopt(argv[idx][1], options, &takesarg);
+			const int last = idx + takesarg;
+
+			// move the option and its argument in front of the non-options
+			for (; idx <= last; idx++) {
+				char *arg = argv[idx];
+
+				for (int i = idx; i > options_end; i--) {
+					argv[i] = argv[i - 1];
 				}
 
-				tmp_argv[tmpidx] = argv[idx + 1];
-				// printf("tmp_argv[%d] = %s\n", tmpidx, tmp_argv[tmpidx]);
-				tmpidx++;
-				idx++;
+				argv[options_end] = arg;
+				options_end++;
 			}
+
+			idx = last;
 		}
-
-		idx++;
-	}
-
-	// Add non-options to the end
-	idx = 1;
-
-	while (idx < argc && argv[idx] != 0) {
-		if (argv[idx][0] == '-') {
-			c = isvalidopt(argv[idx][1], options, &takesarg);
-
-			if (c == '?') {
-				return c;
-			}
-
-			if (takesarg) {
-				idx++;
-			}
-
-		} else {
-			tmp_argv[tmpidx] = argv[idx];
-			tmpidx++;
-		}
-
-		idx++;
-	}
-
-	// Reorder argv
-	for (idx = 1; idx < argc; idx++) {
-		argv[idx] = tmp_argv[idx];
 	}
 
 	return 0;

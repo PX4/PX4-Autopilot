@@ -59,29 +59,14 @@ private:
 	struct TimedWait {
 		~TimedWait()
 		{
-			if (!done) {
-				// This can only happen when a thread gets canceled (e.g. via pthread_cancel), and since
-				// pthread_cond_wait is a cancellation point, the rest of LockstepScheduler::cond_timedwait afterwards
-				// might not be executed. Which means the mutex will not be unlocked either, so we unlock to avoid
-				// a dead-lock in LockstepScheduler::set_absolute_time().
-				// This destructor gets called as part of thread-local storage cleanup.
-				// This is really only a work-around for non-proper thread stopping. Note that we also assume,
-				// that we can still access the mutex.
-				if (passed_lock) {
-					pthread_mutex_unlock(passed_lock);
-				}
-
-				done = true;
-			}
-
 			// If a thread quickly exits after a cond_timedwait(), the
-			// thread_local object can still be in the linked list. In that case
-			// we need to wait until it's removed.
-			while (!removed) {
-				system_usleep(5000);
+			// thread_local object can still be in the linked list.
+			if (!removed) {
+				scheduler->remove(*this);
 			}
 		}
 
+		LockstepScheduler *scheduler{nullptr}; ///< set while in the linked list
 		pthread_cond_t *passed_cond{nullptr};
 		pthread_mutex_t *passed_lock{nullptr};
 		uint64_t time_us{0};
@@ -92,6 +77,9 @@ private:
 		TimedWait *next{nullptr}; ///< linked list
 		TimedWait *signal_next{nullptr}; ///< temporary list used by set_absolute_time() to signal outside _timed_waits_mutex
 	};
+
+	void remove(TimedWait &timed_wait);
+	static void wait_cancelled(void *arg);
 
 	LockstepComponents _components;
 
