@@ -214,12 +214,15 @@ struct ReceiverStatus {
 	uint32_t rx_error_cpu_overload: 1;
 	uint32_t rx_error_invalid_config: 1;
 	uint32_t rx_error_out_of_geofence: 1;
-	uint32_t rx_error_reserved3: 22;
+	uint32_t rx_error_reserved3: 20;
 	uint8_t n;
 	uint8_t sb_length;
 	uint8_t cmd_count;
 	uint8_t temperature;
 };
+
+static_assert(offsetof(ReceiverStatus, n) == 14, "offset of N in the ReceiverStatus payload");
+static_assert(sizeof(ReceiverStatus) == 18, "size before the AGCState sub-blocks");
 
 struct QualityIndicator {
 	enum class Type : uint8_t {
