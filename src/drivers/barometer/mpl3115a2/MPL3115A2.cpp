@@ -265,7 +265,7 @@ int MPL3115A2::collect()
 				     b[2] & 0x30) >> 4);
 	reading.temperature.w = ((uint16_t) b[3]) << 8 | (b[4] >> 4);
 
-	float T = (float) reading.temperature.b[1] + ((float)(reading.temperature.b[0]) / 16.0f);
+	float T = (float)(int8_t) reading.temperature.b[1] + ((float)(reading.temperature.b[0]) / 16.0f);
 	float P = (float)(reading.pressure.q >> 8) + ((float)(reading.pressure.b[0]) / 4.0f);
 
 	// publish

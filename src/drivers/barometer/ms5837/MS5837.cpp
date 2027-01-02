@@ -309,7 +309,7 @@ int MS5837::_collect()
 
 		if (TEMP < 2000) {
 
-			T2 = 3 * ((int64_t)POW2(dT) >> 33);
+			T2 = 3 * (POW2((int64_t)dT) >> 33);
 
 			f = POW2((int64_t)TEMP - 2000);
 			OFF2 = 3 * f >> 1;
@@ -323,7 +323,7 @@ int MS5837::_collect()
 			}
 
 		} else if (TEMP >= 2000) {
-			T2 = 2 * ((int64_t)POW2(dT) >> 37);
+			T2 = 2 * (POW2((int64_t)dT) >> 37);
 
 			f = POW2((int64_t)TEMP - 2000);
 			OFF2 = 1 * f >> 4;

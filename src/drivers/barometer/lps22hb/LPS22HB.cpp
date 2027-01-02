@@ -154,8 +154,9 @@ int LPS22HB::collect()
 		return ret;
 	}
 
-	uint32_t TEMP_OUT = report.TEMP_OUT_L + (report.TEMP_OUT_H << 8);
-	float temperature = 42.5f + (TEMP_OUT / 480.0f);
+	// two's complement, 100 LSB/degC
+	int16_t TEMP_OUT = (int16_t)(report.TEMP_OUT_L | (report.TEMP_OUT_H << 8));
+	float temperature = TEMP_OUT / 100.0f;
 
 	// To obtain the pressure in hPa, take the two’s complement of the complete word and then divide by 4096 LSB/hPa.
 	uint32_t P = report.PRESS_OUT_XL + (report.PRESS_OUT_L << 8) + (report.PRESS_OUT_H << 16);
