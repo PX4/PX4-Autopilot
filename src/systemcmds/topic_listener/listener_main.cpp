@@ -108,7 +108,7 @@ void listener(const orb_id_t &id, unsigned num_msgs, int topic_instance,
 
 		px4_pollfd_struct_t fds[2] {};
 		// Poll for user input (for q or escape)
-		fds[0].fd = px4_client_fd() >= 0 ? -1 : STDIN_FILENO;
+		fds[0].fd = px4_client_fd() >= 0 ? -1 : 0; /* stdin */
 		fds[0].events = POLLIN;
 		// Poll the UOrb subscription
 		fds[1].fd = sub;

@@ -93,7 +93,7 @@ extern "C" __EXPORT int top_main(int argc, char *argv[])
 
 			struct pollfd fds;
 			int ret;
-			fds.fd = client_fd >= 0 ? client_fd : STDIN_FILENO;
+			fds.fd = client_fd >= 0 ? client_fd : 0; /* stdin */
 			fds.events = POLLIN;
 			ret = poll(&fds, 1, 0);
 

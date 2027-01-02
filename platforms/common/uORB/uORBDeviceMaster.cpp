@@ -324,7 +324,7 @@ void uORB::DeviceMaster::showTop(char **topic_filter, int num_filters)
 	const int client_fd = px4_client_fd();
 
 	struct pollfd fds;
-	fds.fd = client_fd >= 0 ? client_fd : STDIN_FILENO;
+	fds.fd = client_fd >= 0 ? client_fd : 0; /* stdin */
 	fds.events = POLLIN;
 #endif
 	bool quit = false;
@@ -342,7 +342,7 @@ void uORB::DeviceMaster::showTop(char **topic_filter, int num_filters)
 
 				ret = ::poll(&fds, 1, 0);
 
-				if (ret > 0 && (client_fd >= 0 || ::read(STDIN_FILENO, &c, 1) != 0)) {
+				if (ret > 0 && (client_fd >= 0 || ::read(0, &c, 1) != 0)) {
 					quit = true;
 					break;
 				}
