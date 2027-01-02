@@ -244,7 +244,7 @@ bool DatamanClient::writeSync(dm_item_t item, uint32_t index, uint8_t *buffer, u
 		return false;
 	}
 
-	if (length && !buffer) {
+	if (length == 0 || !buffer) {
 		return false;
 	}
 
@@ -263,9 +263,7 @@ bool DatamanClient::writeSync(dm_item_t item, uint32_t index, uint8_t *buffer, u
 	request.request_type = DM_WRITE;
 	request.item = static_cast<uint8_t>(item);
 
-	if (length) {
-		memcpy(request.data, buffer, length);
-	}
+	memcpy(request.data, buffer, length);
 
 	dataman_response_s response{};
 	bool success = syncHandler(request, response, timestamp, timeout);
@@ -330,8 +328,8 @@ bool DatamanClient::clearAsync(dm_item_t item)
 
 bool DatamanClient::startAsync(dm_function_t type, dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length)
 {
-	if (_client_id == CLIENT_ID_NOT_SET || _state != State::Idle ||
-	    static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || length > g_per_item_size[item] || (length && !buffer)) {
+	if (_client_id == CLIENT_ID_NOT_SET || _state != State::Idle || (type == DM_WRITE && length == 0)
+	    || static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || length > g_per_item_size[item] || (length && !buffer)) {
 		return false;
 	}
 
@@ -345,7 +343,7 @@ bool DatamanClient::startAsync(dm_function_t type, dm_item_t item, uint32_t inde
 	assignRequestId(_active_request);
 
 	// Retrying must send the original bytes even if the caller reuses its buffer.
-	if (type == DM_WRITE && length) {
+	if (type == DM_WRITE) {
 		memcpy(_active_request.data, buffer, length);
 	}
 
@@ -583,7 +581,7 @@ bool DatamanCache::loadWait(dm_item_t item, uint32_t index, uint8_t *buffer, uin
 
 bool DatamanCache::writeWait(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length, hrt_abstime timeout)
 {
-	if (static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || !buffer || length > g_per_item_size[item]) {
+	if (static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || !buffer || length == 0 || length > g_per_item_size[item]) {
 		return false;
 	}
 

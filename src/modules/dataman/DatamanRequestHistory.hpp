@@ -45,7 +45,7 @@ public:
 		if (request.request_type == DM_GET_ID) {
 			memcpy(response.data, &request.timestamp, sizeof(request.timestamp));
 
-		} else if (request.request_type == DM_WRITE && request.data_length > sizeof(request.data)) {
+		} else if (request.request_type == DM_WRITE && (request.data_length == 0 || request.data_length > sizeof(request.data))) {
 			response.status = dataman_response_s::STATUS_FAILURE_WRITE_FAILED;
 			return false;
 		}

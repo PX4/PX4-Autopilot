@@ -697,3 +697,33 @@ TEST(DatamanClientTest, UncertainWriteDoesNotSkipNextCacheSlot)
 		}
 	}
 }
+
+TEST(DatamanClientTest, EmptyWritesDoNotEraseTheRecord)
+{
+	// GIVEN: a nonempty record in storage and in the cache
+	FakeDatamanThread dataman;
+	DatamanCache cache("empty write", 1);
+	uint32_t value = 25;
+	auto *bytes = reinterpret_cast<uint8_t *>(&value);
+	ASSERT_TRUE(cache.load(DM_KEY_MISSION_STATE, 0));
+	ASSERT_TRUE(cache.writeWait(DM_KEY_MISSION_STATE, 0, bytes, sizeof(value)));
+
+	// WHEN: a caller passes a zero length, including through the raw request topic
+	EXPECT_FALSE(cache.writeWait(DM_KEY_MISSION_STATE, 0, bytes, 0));
+	EXPECT_FALSE(cache.client().writeSync(DM_KEY_MISSION_STATE, 0, bytes, 0));
+	EXPECT_FALSE(cache.client().writeAsync(DM_KEY_MISSION_STATE, 0, bytes, 0));
+	DatamanRequestHistory history;
+	dataman_request_s request{};
+	request.request_type = DM_WRITE;
+	request.item = DM_KEY_MISSION_STATE;
+	dataman_response_s reply{};
+
+	// THEN: the service refuses the request before it can set the stored length to zero
+	EXPECT_FALSE(history.prepare(request, reply));
+	EXPECT_EQ(reply.status, dataman_response_s::STATUS_FAILURE_WRITE_FAILED);
+	EXPECT_EQ(dataman.writes, 1);
+	EXPECT_EQ(dataman.stored, 25u);
+	value = 0;
+	ASSERT_TRUE(cache.loadWait(DM_KEY_MISSION_STATE, 0, bytes, sizeof(value)));
+	EXPECT_EQ(value, 25u);
+}
