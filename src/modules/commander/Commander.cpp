@@ -2273,8 +2273,11 @@ void Commander::checkForMissionUpdate()
 		    && mission_result.finished
 		    && _mode_management.modeExecutorInCharge() == ModeExecutors::AUTOPILOT_EXECUTOR_ID) {
 
-			if (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
-			    || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_VTOL_TAKEOFF) {
+			// Keep any mode requested by a command or switch since the last cycle.
+			if ((_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
+			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_VTOL_TAKEOFF)
+			    && _user_mode_intention.get() == _vehicle_status.nav_state) {
+
 				// A fixed-wing takeoff with a commanded course continues in Guided Course.
 				const bool continue_on_course = _takeoff_hold_course
 								&& _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
