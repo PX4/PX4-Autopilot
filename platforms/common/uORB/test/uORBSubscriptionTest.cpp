@@ -36,6 +36,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/uORB.h>
 #include <uORB/topics/orb_test.h>
@@ -130,5 +131,53 @@ TEST_F(uORBSubscriptionTest, subscribeAfterFailedLookupsOnceTopicIsAdvertised)
 
 	orb_unadvertise(pub);
 }
+TEST_F(uORBSubscriptionTest, guardedPublishRequiresBothQueuesToBeCurrent)
+{
+	// GIVEN: a consumer of two queues and a separate observer of the command queue
+	uORB::Subscription commands{ORB_ID(orb_test_medium_queue)};
+	uORB::Subscription actions{ORB_ID(orb_test_medium_multi)};
+	uORB::Subscription observer{ORB_ID(orb_test_medium_queue)};
+	uORB::Publication<orb_test_medium_s> command{ORB_ID(orb_test_medium_queue)};
+	uORB::Publication<orb_test_medium_s> action{ORB_ID(orb_test_medium_multi)};
+	orb_test_medium_s data{};
+	orb_test_medium_s received{};
+
+	while (commands.update(&received)) {}
+
+	while (actions.update(&received)) {}
+
+	while (observer.update(&received)) {}
+
+	// WHEN: a command arrives after both queues were drained
+	data.val = 1;
+	ASSERT_TRUE(command.publish(data));
+	data.val = 2;
+
+	// THEN: only the earlier command reaches the observer
+	EXPECT_FALSE(command.publishAndConsumeIfCurrent(data, commands, actions));
+	ASSERT_TRUE(commands.update(&received));
+	ASSERT_TRUE(observer.update(&received));
+	EXPECT_EQ(received.val, 1);
+	EXPECT_FALSE(observer.updated());
+
+	// WHEN: the first action arrives in the same gap
+	ASSERT_TRUE(action.publish(data));
+	EXPECT_FALSE(command.publishAndConsumeIfCurrent(data, commands, actions));
+	EXPECT_FALSE(observer.updated());
+
+	// THEN: the observer sees the guarded publication, the sender sees the next command
+	ASSERT_TRUE(actions.update(&received));
+	EXPECT_TRUE(command.publishAndConsumeIfCurrent(data, commands, actions));
+	EXPECT_FALSE(commands.updated());
+	ASSERT_TRUE(observer.update(&received));
+	EXPECT_EQ(received.val, 2);
+	EXPECT_FALSE(observer.updated());
+	EXPECT_FALSE(command.publishAndConsumeIfCurrent(data, actions, commands));
+	data.val = 3;
+	ASSERT_TRUE(command.publish(data));
+	ASSERT_TRUE(commands.update(&received));
+	EXPECT_EQ(received.val, 3);
+}
+
 }
 }

@@ -98,6 +98,9 @@ public:
 	 */
 	bool updated();
 
+	/** Number of updates since the last copy, including any lost to queue overflow. */
+	unsigned updates_available() { return subscribe() ? Manager::updates_available(_node, _last_generation) : 0; }
+
 	/**
 	 * Update the struct
 	 * @param dst The uORB message struct we are updating.
@@ -124,6 +127,7 @@ public:
 
 protected:
 
+	friend class PublicationBase;
 	friend class SubscriptionCallback;
 	friend class SubscriptionCallbackWorkItem;
 

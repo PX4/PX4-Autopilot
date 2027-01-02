@@ -138,14 +138,18 @@ uORB::DeviceNode::read(cdev::file_t *filp, char *buffer, size_t buflen)
 ssize_t
 uORB::DeviceNode::write(cdev::file_t *filp, const char *buffer, size_t buflen)
 {
+	return write_data(buffer, buflen, nullptr);
+}
+
+ssize_t
+uORB::DeviceNode::write_data(const void *buffer, size_t buflen, const PublicationGuard *guard)
+{
 	/*
 	 * Writes are legal from interrupt context as long as the
 	 * object has already been initialised from thread context.
 	 *
 	 * Writes outside interrupt context will allocate the object
 	 * if it has not yet been allocated.
-	 *
-	 * Note that filp will usually be NULL.
 	 */
 	if (nullptr == _data) {
 
@@ -191,6 +195,14 @@ uORB::DeviceNode::write(cdev::file_t *filp, const char *buffer, size_t buflen)
 
 	/* Perform an atomic copy. */
 	ATOMIC_ENTER;
+
+	// Writers on this node are excluded. The atomic read of the other generation decides
+	// which update came first, without taking a second node lock.
+	if (guard && (!guard->other || updates_available(guard->generation) || guard->other->updates_available(guard->other_generation))) {
+		ATOMIC_LEAVE;
+		return -EAGAIN;
+	}
+
 	/* wrap-around happens after ~49 days, assuming a publisher rate of 1 kHz */
 	unsigned generation = _generation.fetch_add(1);
 
@@ -253,7 +265,7 @@ uORB::DeviceNode::ioctl(cdev::file_t *filp, int cmd, unsigned long arg)
 }
 
 ssize_t
-uORB::DeviceNode::publish(const orb_metadata *meta, orb_advert_t handle, const void *data)
+uORB::DeviceNode::publish(const orb_metadata *meta, orb_advert_t handle, const void *data, const PublicationGuard *guard)
 {
 	uORB::DeviceNode *devnode = (uORB::DeviceNode *)handle;
 
@@ -269,13 +281,12 @@ uORB::DeviceNode::publish(const orb_metadata *meta, orb_advert_t handle, const v
 		return PX4_ERROR;
 	}
 
-	return devnode->publish_data(data);
+	return devnode->publish_data(data, guard);
 }
 
-int uORB::DeviceNode::publish_data(const void *data)
+int uORB::DeviceNode::publish_data(const void *data, const PublicationGuard *guard)
 {
-	/* call the devnode write method with no file pointer */
-	const ssize_t ret = write(nullptr, (const char *)data, _meta->o_size);
+	const ssize_t ret = write_data(data, _meta->o_size, guard);
 
 	if (ret < 0) {
 		errno = -ret;
@@ -296,7 +307,9 @@ int uORB::DeviceNode::publish_data(const void *data)
 	if (ch != nullptr) {
 		if (ch->send_message(_meta->o_name, _meta->o_size, (uint8_t *)data) != 0) {
 			PX4_ERR("Error Sending [%s] topic data over comm_channel", _meta->o_name);
-			return PX4_ERROR;
+			// A guarded publication has already reached local subscribers. The caller
+			// must consume it even if forwarding failed.
+			return guard ? PX4_OK : PX4_ERROR;
 		}
 	}
 

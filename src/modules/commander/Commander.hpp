@@ -261,6 +261,8 @@ private:
 
 	hrt_abstime _boot_timestamp{0};
 	hrt_abstime _last_disarmed_timestamp{0};
+	hrt_abstime _executor_wait_started{0};
+	uint8_t _executor_wait_cycles{0};
 	bool _arm_on_boot_done{false};    ///< true once arm-on-boot has been attempted
 	bool _arm_on_boot_requested{false};
 	hrt_abstime _overload_start{0};		///< time when CPU overload started

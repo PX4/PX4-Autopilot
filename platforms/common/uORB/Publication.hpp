@@ -48,6 +48,8 @@
 namespace uORB
 {
 
+class Subscription;
+
 class PublicationBase
 {
 public:
@@ -69,6 +71,7 @@ protected:
 
 	// type-independent publish; data points to a message of the topic's type
 	bool publish(const void *data);
+	bool publishAndConsumeIfCurrent(const void *data, Subscription &target, Subscription &other);
 
 	orb_advert_t _handle{nullptr};
 	const ORB_ID _orb_id;
@@ -95,6 +98,18 @@ public:
 	 * @param data The uORB message struct we are updating.
 	 */
 	bool publish(const T &data) { return PublicationBase::publish(&data); }
+
+	/**
+	 * Publish only if the caller has consumed all updates to this topic and one other.
+	 * On success, mark just this publication as read by target. The caller handles its
+	 * own message directly. Both subscriptions must belong to the calling thread.
+	 * A failed check neither advances the topic nor notifies subscribers.
+	 * Success means local delivery. A remote bridge can fail independently.
+	 */
+	bool publishAndConsumeIfCurrent(const T &data, Subscription &target, Subscription &other)
+	{
+		return PublicationBase::publishAndConsumeIfCurrent(&data, target, other);
+	}
 };
 
 /**

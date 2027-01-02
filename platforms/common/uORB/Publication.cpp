@@ -41,6 +41,7 @@
 
 #include "Publication.hpp"
 #include "PublicationMulti.hpp"
+#include "Subscription.hpp"
 
 namespace uORB
 {
@@ -75,6 +76,41 @@ bool PublicationBase::publish(const void *data)
 #else
 	return (Manager::orb_publish(get_topic(), _handle, data) == PX4_OK);
 #endif
+}
+
+bool PublicationBase::publishAndConsumeIfCurrent(const void *data, Subscription &target, Subscription &other)
+{
+	if (!advertise() || !target.subscribe() || target.get_node() != _handle || other.orb_id() == ORB_ID::INVALID) {
+		return false;
+	}
+
+	// As in SubscriptionCallback, create a subscriber node even if the first publisher has
+	// not advertised yet. Its first publication must also be visible to the generation check.
+	if (!other.subscribe()) {
+		const orb_sub_t fd = orb_subscribe_multi(other.get_topic(), other.get_instance());
+
+		if (fd < 0) {
+			return false;
+		}
+
+		orb_unsubscribe(fd);
+
+		if (!other.subscribe()) {
+			return false;
+		}
+	}
+
+	const DeviceNode::PublicationGuard guard{target.get_last_generation(), static_cast<DeviceNode *>(other.get_node()),
+			other.get_last_generation()};
+
+	if (Manager::orb_publish(get_topic(), _handle, data, &guard) != PX4_OK) {
+		return false;
+	}
+
+	// The generation check guarantees that our own message was next. A new publication
+	// may already follow it, so do not copy the current generation from the node.
+	target._last_generation = guard.generation + 1;
+	return true;
 }
 
 bool PublicationMultiBase::advertise()
