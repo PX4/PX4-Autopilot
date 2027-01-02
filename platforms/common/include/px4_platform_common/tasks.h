@@ -43,6 +43,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <px4_boardconfig.h>
 
 #if defined(__PX4_NUTTX)
 typedef int px4_task_t;
@@ -201,6 +202,16 @@ __EXPORT bool px4_task_is_running(const char *taskname);
 #ifdef __PX4_POSIX
 /** set process (and thread) options */
 __EXPORT int px4_prctl(int option, const char *arg2, px4_task_t pid);
+#endif
+
+#if defined(CONFIG_PLATFORM_POSIX)
+/** Socket of the calling command's px4-* client, or -1. Only poll it, never read or close it. */
+__EXPORT int px4_client_fd(void);
+/** True if the client that started this command has disconnected, e.g. because of Ctrl+C. */
+__EXPORT bool px4_client_disconnected(void);
+#else
+static inline int px4_client_fd(void) { return -1; }
+static inline bool px4_client_disconnected(void) { return false; }
 #endif
 
 /** return the name of the current task */

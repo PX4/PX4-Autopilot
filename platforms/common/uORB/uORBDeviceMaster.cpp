@@ -321,17 +321,17 @@ void uORB::DeviceMaster::showTop(char **topic_filter, int num_filters)
 #ifdef __PX4_QURT // QuRT has no poll()
 	only_once = true;
 #else
-	const int stdin_fileno = 0;
+	const int client_fd = px4_client_fd();
 
 	struct pollfd fds;
-	fds.fd = stdin_fileno;
+	fds.fd = client_fd >= 0 ? client_fd : 0; /* stdin */
 	fds.events = POLLIN;
 #endif
 	bool quit = false;
 
 	hrt_abstime start_time = hrt_absolute_time();
 
-	while (!quit) {
+	while (!quit && !px4_client_disconnected()) {
 
 #ifndef __PX4_QURT
 
@@ -340,16 +340,11 @@ void uORB::DeviceMaster::showTop(char **topic_filter, int num_filters)
 			for (int k = 0; k < 7; k++) {
 				char c;
 
-				ret = ::poll(&fds, 1, 0); //just want to check if there is new data available
+				ret = ::poll(&fds, 1, 0);
 
-				if (ret > 0) {
-
-					ret = ::read(stdin_fileno, &c, 1);
-
-					if (ret) {
-						quit = true;
-						break;
-					}
+				if (ret > 0 && (client_fd >= 0 || ::read(0, &c, 1) != 0)) {
+					quit = true;
+					break;
 				}
 
 				px4_usleep(200000);

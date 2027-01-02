@@ -49,6 +49,7 @@
 #include <sys/types.h>
 
 #include <px4_platform_common/log.h>
+#include <px4_platform_common/tasks.h>
 
 #include "server.h"
 #include <px4_daemon/server_io.h>
@@ -58,17 +59,18 @@
 using namespace px4_daemon;
 
 
-FILE *get_stdout(bool *isatty_)
+static Server::CmdThreadSpecificData *get_thread_data()
 {
-	// If the server is not running, we are not in a thread that has been started
-	if (!Server::is_running() || !Server::has_pthread_key()) {
-		if (isatty_) { *isatty_ = isatty(1); }
-
-		return stdout;
+	if (!Server::has_pthread_key()) {
+		return nullptr;
 	}
 
-	Server::CmdThreadSpecificData *thread_data_ptr = static_cast<Server::CmdThreadSpecificData *>(pthread_getspecific(
-				Server::get_pthread_key()));
+	return static_cast<Server::CmdThreadSpecificData *>(pthread_getspecific(Server::get_pthread_key()));
+}
+
+FILE *get_stdout(bool *isatty_)
+{
+	const auto *thread_data_ptr = get_thread_data();
 
 	// If we are not in a thread that has been started by a client, we don't
 	// have any thread specific data set and we won't have a pipe to write
@@ -82,4 +84,16 @@ FILE *get_stdout(bool *isatty_)
 	if (isatty_) { *isatty_ = thread_data_ptr->is_atty; }
 
 	return thread_data_ptr->thread_stdout;
+}
+
+int px4_client_fd()
+{
+	const auto *data = get_thread_data();
+	return data ? data->client_fd : -1;
+}
+
+bool px4_client_disconnected()
+{
+	const auto *data = get_thread_data();
+	return data != nullptr && data->client_disconnected.load();
 }

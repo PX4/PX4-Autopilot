@@ -37,10 +37,13 @@
  * CLI to publish the actuator_test msg
  */
 
+#include <poll.h>
+
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/getopt.h>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/module.h>
+#include <px4_platform_common/tasks.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/actuator_test.h>
 #include <math.h>
@@ -149,16 +152,31 @@ int actuator_test_main(int argc, char *argv[])
 			}
 
 			if (timeout_ms == 0) {
-				// interactive
+				const int client_fd = px4_client_fd();
+
+				if (px4_client_disconnected()) {
+					return 1;
+				}
+
 				actuator_test(function, value, 0, false);
 
-				/* stop on any user request */
-				PX4_INFO("Press Enter to stop");
-				char c;
-				ssize_t ret = read(0, &c, 1);
+				if (client_fd >= 0) {
+					// The client sends only the command. Standard input belongs to the local shell.
+					PX4_INFO("Press Ctrl+C to stop");
+					struct pollfd client {};
+					client.fd = client_fd;
+					client.events = POLLIN;
 
-				if (ret < 0) {
-					PX4_ERR("read failed: %i", errno);
+					while (!px4_client_disconnected() && poll(&client, 1, 200) == 0) {}
+
+				} else {
+					PX4_INFO("Press Enter to stop");
+					char c;
+					ssize_t ret = read(0, &c, 1);
+
+					if (ret < 0) {
+						PX4_ERR("read failed: %i", errno);
+					}
 				}
 
 				actuator_test(function, NAN, 0, true);
@@ -169,7 +187,7 @@ int actuator_test_main(int argc, char *argv[])
 
 		} else if (strcmp("iterate-motors", argv[myoptind]) == 0) {
 			value = 0.15f;
-			for (int i = 0; i < actuator_test_s::MAX_NUM_MOTORS; ++i) {
+			for (int i = 0; i < actuator_test_s::MAX_NUM_MOTORS && !px4_client_disconnected(); ++i) {
 				PX4_INFO("Motor %i (%.0f%%)", i, (double)(value*100.f));
 				actuator_test(actuator_test_s::FUNCTION_MOTOR1+i, value, 400, false);
 				px4_usleep(600000);
@@ -178,7 +196,7 @@ int actuator_test_main(int argc, char *argv[])
 
 		} else if (strcmp("iterate-servos", argv[myoptind]) == 0) {
 			value = 0.3f;
-			for (int i = 0; i < actuator_test_s::MAX_NUM_SERVOS; ++i) {
+			for (int i = 0; i < actuator_test_s::MAX_NUM_SERVOS && !px4_client_disconnected(); ++i) {
 				PX4_INFO("Servo %i (%.0f%%)", i, (double)(value*100.f));
 				actuator_test(actuator_test_s::FUNCTION_SERVO1+i, value, 800, false);
 				px4_usleep(1000000);
