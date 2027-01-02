@@ -37,6 +37,57 @@
 
 #include <dataman_client/DatamanClient.hpp>
 
+#include <px4_platform_common/atomic.h>
+#include <unistd.h>
+
+namespace
+{
+
+// Simulated time may stand still between operations, including two writes to the same item.
+void assignRequestId(dataman_request_s &request)
+{
+	static px4::atomic<uint32_t> next_id{1};
+	uint32_t id = next_id.fetch_add(1);
+
+	if (id == 0) {
+		id = next_id.fetch_add(1);
+	}
+
+	static_assert(sizeof(request.request_id) == sizeof(id));
+	memcpy(request.request_id, &id, sizeof(id));
+}
+
+bool matches(const dataman_request_s &request, const dataman_response_s &response)
+{
+	if ((request.request_type & ~dataman_request_s::RETRY) != response.request_type ||
+	    request.item != response.item || request.index != response.index ||
+	    memcmp(request.request_id, response.request_id, sizeof(request.request_id)) != 0) {
+		return false;
+	}
+
+	if (response.request_type == DM_GET_ID) {
+		return memcmp(&request.timestamp, response.data, sizeof(request.timestamp)) == 0;
+	}
+
+	return response.client_id == request.client_id;
+}
+
+constexpr hrt_abstime retryInterval(uint8_t type)
+{
+	switch (type & ~dataman_request_s::RETRY) {
+	case DM_GET_ID:
+		return 100_ms;
+
+	case DM_READ:
+		return 250_ms;
+
+	default:
+		return 1_s;
+	}
+}
+
+} // namespace
+
 DatamanClient::DatamanClient()
 {
 	_sync_perf = perf_alloc(PC_ELAPSED, "DatamanClient: sync");
@@ -57,9 +108,11 @@ DatamanClient::DatamanClient()
 
 		hrt_abstime timestamp = hrt_absolute_time();
 
-		dataman_request_s request;
+		dataman_request_s request{};
 		request.timestamp = timestamp;
 		request.request_type = DM_GET_ID;
+		// Different processes can start their request counters at the same time.
+		request.index = static_cast<uint32_t>(getpid());
 		request.client_id = CLIENT_ID_NOT_SET;
 
 		bool success = syncHandler(request, response, timestamp, 1000_ms);
@@ -83,74 +136,71 @@ DatamanClient::~DatamanClient()
 	}
 }
 
-bool DatamanClient::syncHandler(const dataman_request_s &request, dataman_response_s &response,
+bool DatamanClient::nextResponse(dataman_response_s &response)
+{
+	bool updated = false;
+	return orb_check(_dataman_response_sub, &updated) == 0 && updated
+	       && orb_copy(ORB_ID(dataman_response), _dataman_response_sub, &response) == 0;
+}
+
+bool DatamanClient::syncHandler(dataman_request_s &request, dataman_response_s &response,
 				const hrt_abstime &start_time, hrt_abstime timeout)
 {
-	bool response_received = false;
-	int32_t ret = 0;
-	hrt_abstime time_elapsed = hrt_elapsed_time(&start_time);
 	perf_begin(_sync_perf);
-	clearPendingResponse();
-
+	assignRequestId(request);
+	const hrt_abstime interval = retryInterval(request.request_type);
+	hrt_abstime last_request = hrt_absolute_time();
 	_dataman_request_pub.publish(request);
 
-	while (!response_received && (time_elapsed < timeout)) {
-
-		uint32_t timeout_ms = 100;
-		ret = px4_poll(&_fds, 1, timeout_ms);
-
-		if (ret < 0) {
-			PX4_ERR("px4_poll returned error: %" PRIu32, ret);
-			break;
-
-		} else if (ret == 0) {
-
-			// No response received, send new request
-			_dataman_request_pub.publish(request);
-
-		} else {
-
-			bool updated = false;
-			orb_check(_dataman_response_sub, &updated);
-
-			if (updated) {
-				orb_copy(ORB_ID(dataman_response), _dataman_response_sub, &response);
-
-				if (response.client_id == request.client_id) {
-
-					if ((response.request_type == request.request_type) &&
-					    (response.item == request.item) &&
-					    (response.index == request.index)) {
-						response_received = true;
-						break;
-					}
-
-				} else if (request.client_id == CLIENT_ID_NOT_SET) {
-
-					// validate timestamp from response.data
-					if (0 == memcmp(&(request.timestamp), &(response.data), sizeof(hrt_abstime))) {
-						response_received = true;
-						break;
-					}
-				}
+	for (;;) {
+		// This client can have an asynchronous cache read outstanding on the same subscription.
+		for (int i = 0; i < dataman_response_s::ORB_QUEUE_LENGTH && nextResponse(response); i++) {
+			if (matches(request, response)) {
+				perf_end(_sync_perf);
+				return true;
 			}
+
+			handleAsyncResponse(response);
 		}
 
-		time_elapsed = hrt_elapsed_time(&start_time);
+		const hrt_abstime elapsed = hrt_elapsed_time(&start_time);
+
+		if (elapsed >= timeout) {
+			PX4_ERR("timeout after %" PRIu32 " ms!", static_cast<uint32_t>(timeout / 1000));
+			break;
+		}
+
+		// A reply for another client must not restart the interval or extend the caller's deadline.
+		const hrt_abstime waited = hrt_elapsed_time(&last_request);
+
+		if (waited >= interval) {
+			request.request_type |= dataman_request_s::RETRY;
+			last_request = hrt_absolute_time();
+			_dataman_request_pub.publish(request);
+			continue;
+		}
+
+		const hrt_abstime remaining = timeout - elapsed;
+		const hrt_abstime until_retry = interval - waited;
+		const int timeout_ms = static_cast<int>(((remaining < until_retry ? remaining : until_retry) + 999) / 1000);
+
+		if (px4_poll(&_fds, 1, timeout_ms) < 0 && errno != EINTR) {
+			PX4_ERR("px4_poll failed (%i)", errno);
+			break;
+		}
 	}
 
 	perf_end(_sync_perf);
-
-	if (!response_received && ret >= 0) {
-		PX4_ERR("timeout after %" PRIu32 " ms!", static_cast<uint32_t>(timeout / 1000));
-	}
-
-	return response_received;
+	return false;
 }
 
 bool DatamanClient::readSync(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length, hrt_abstime timeout)
 {
-	if (_client_id == CLIENT_ID_NOT_SET) {
+	if (_client_id == CLIENT_ID_NOT_SET || static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS) {
+		return false;
+	}
+
+	if (length && !buffer) {
 		return false;
 	}
 
@@ -161,7 +211,7 @@ bool DatamanClient::readSync(dm_item_t item, uint32_t index, uint8_t *buffer, ui
 
 	hrt_abstime timestamp = hrt_absolute_time();
 
-	dataman_request_s request;
+	dataman_request_s request{};
 	request.timestamp = timestamp;
 	request.index = index;
 	request.data_length = length;
@@ -180,7 +230,7 @@ bool DatamanClient::readSync(dm_item_t item, uint32_t index, uint8_t *buffer, ui
 			PX4_ERR("readSync failed! status=%" PRIu8 ", item=%" PRIu8 ", index=%" PRIu32 ", length=%" PRIu32,
 				response.status, static_cast<uint8_t>(item), index, length);
 
-		} else {
+		} else if (length) {
 			memcpy(buffer, response.data, length);
 		}
 	}
@@ -190,7 +240,11 @@ bool DatamanClient::readSync(dm_item_t item, uint32_t index, uint8_t *buffer, ui
 
 bool DatamanClient::writeSync(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length, hrt_abstime timeout)
 {
-	if (_client_id == CLIENT_ID_NOT_SET) {
+	if (_client_id == CLIENT_ID_NOT_SET || static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS) {
+		return false;
+	}
+
+	if (length == 0 || !buffer) {
 		return false;
 	}
 
@@ -201,7 +255,7 @@ bool DatamanClient::writeSync(dm_item_t item, uint32_t index, uint8_t *buffer, u
 
 	hrt_abstime timestamp = hrt_absolute_time();
 
-	dataman_request_s request;
+	dataman_request_s request{};
 	request.timestamp = timestamp;
 	request.index = index;
 	request.data_length = length;
@@ -229,13 +283,13 @@ bool DatamanClient::writeSync(dm_item_t item, uint32_t index, uint8_t *buffer, u
 
 bool DatamanClient::clearSync(dm_item_t item, hrt_abstime timeout)
 {
-	if (_client_id == CLIENT_ID_NOT_SET) {
+	if (_client_id == CLIENT_ID_NOT_SET || static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS) {
 		return false;
 	}
 
 	hrt_abstime timestamp = hrt_absolute_time();
 
-	dataman_request_s request;
+	dataman_request_s request{};
 	request.timestamp = timestamp;
 	request.client_id = _client_id;
 	request.request_type = DM_CLEAR;
@@ -257,210 +311,102 @@ bool DatamanClient::clearSync(dm_item_t item, hrt_abstime timeout)
 	return success;
 }
 
-void DatamanClient::clearPendingResponse()
-{
-	if (_dataman_response_sub < 0) {
-		return;
-	}
-
-	// Drain queued replies first so a response from an aborted or timed-out
-	// operation cannot be matched to the next request.
-	bool updated = false;
-	orb_check(_dataman_response_sub, &updated);
-
-	while (updated) {
-		dataman_response_s response{};
-		orb_copy(ORB_ID(dataman_response), _dataman_response_sub, &response);
-		orb_check(_dataman_response_sub, &updated);
-	}
-}
-
 bool DatamanClient::readAsync(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length)
 {
-	if (_client_id == CLIENT_ID_NOT_SET) {
-		return false;
-	}
-
-	if (length > g_per_item_size[item]) {
-		PX4_ERR("Length  %" PRIu32 " can't fit in data size for item  %" PRIi8, length, static_cast<uint8_t>(item));
-		return false;
-	}
-
-	bool success = false;
-
-	if (_state == State::Idle) {
-		// Drop any queued stale replies before publishing a fresh async request.
-		clearPendingResponse();
-
-		hrt_abstime timestamp = hrt_absolute_time();
-
-		dataman_request_s request;
-		request.timestamp = timestamp;
-		request.index = index;
-		request.data_length = length;
-		request.client_id = _client_id;
-		request.request_type = DM_READ;
-		request.item = static_cast<uint8_t>(item);
-
-		_active_request.timestamp = timestamp;
-		_active_request.request_type = DM_READ;
-		_active_request.item = item;
-		_active_request.index = index;
-		_active_request.buffer = buffer;
-		_active_request.length = length;
-
-		_state = State::RequestSent;
-
-		_dataman_request_pub.publish(request);
-
-		success = true;
-	}
-
-	return success;
+	return startAsync(DM_READ, item, index, buffer, length);
 }
 
 bool DatamanClient::writeAsync(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length)
 {
-	if (_client_id == CLIENT_ID_NOT_SET) {
-		return false;
-	}
-
-	if (length > g_per_item_size[item]) {
-		PX4_ERR("Length  %" PRIu32 " can't fit in data size for item  %" PRIi8, length, static_cast<uint8_t>(item));
-		return false;
-	}
-
-	bool success = false;
-
-	if (_state == State::Idle) {
-		// Drop any queued stale replies before publishing a fresh async request.
-		clearPendingResponse();
-
-		hrt_abstime timestamp = hrt_absolute_time();
-
-		dataman_request_s request;
-		request.timestamp = timestamp;
-		request.index = index;
-		request.data_length = length;
-		request.client_id = _client_id;
-		request.request_type = DM_WRITE;
-		request.item = static_cast<uint8_t>(item);
-
-		memcpy(request.data, buffer, length);
-
-		_active_request.timestamp = timestamp;
-		_active_request.request_type = DM_WRITE;
-		_active_request.item = item;
-		_active_request.index = index;
-		_active_request.buffer = buffer;
-		_active_request.length = length;
-
-		_state = State::RequestSent;
-
-		_dataman_request_pub.publish(request);
-
-		success = true;
-	}
-
-	return success;
+	return startAsync(DM_WRITE, item, index, buffer, length);
 }
 
 bool DatamanClient::clearAsync(dm_item_t item)
 {
-	if (_client_id == CLIENT_ID_NOT_SET) {
+	return startAsync(DM_CLEAR, item, 0, nullptr, 0);
+}
+
+bool DatamanClient::startAsync(dm_function_t type, dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length)
+{
+	if (_client_id == CLIENT_ID_NOT_SET || _state != State::Idle || (type == DM_WRITE && length == 0)
+	    || static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || length > g_per_item_size[item] || (length && !buffer)) {
 		return false;
 	}
 
-	bool success = false;
+	_active_request = {};
+	_active_request.timestamp = hrt_absolute_time();
+	_active_request.index = index;
+	_active_request.data_length = length;
+	_active_request.client_id = _client_id;
+	_active_request.request_type = type;
+	_active_request.item = item;
+	assignRequestId(_active_request);
 
-	if (_state == State::Idle) {
-		// Drop any queued stale replies before publishing a fresh async request.
-		clearPendingResponse();
-
-		hrt_abstime timestamp = hrt_absolute_time();
-
-		dataman_request_s request;
-		request.timestamp = timestamp;
-		request.client_id = _client_id;
-		request.request_type = DM_CLEAR;
-		request.item = static_cast<uint8_t>(item);
-		request.index = 0;
-
-		_active_request.timestamp = timestamp;
-		_active_request.request_type = DM_CLEAR;
-		_active_request.item = item;
-		_active_request.index = request.index;
-		_state = State::RequestSent;
-
-		_dataman_request_pub.publish(request);
-
-		success = true;
+	// Retrying must send the original bytes even if the caller reuses its buffer.
+	if (type == DM_WRITE) {
+		memcpy(_active_request.data, buffer, length);
 	}
 
-	return success;
+	_read_buffer = type == DM_READ ? buffer : nullptr;
+	_last_retry = _active_request.timestamp;
+	_state = State::RequestSent;
+	_dataman_request_pub.publish(_active_request);
+	return true;
+}
+
+void DatamanClient::handleAsyncResponse(const dataman_response_s &response)
+{
+	if (_state != State::RequestSent || !matches(_active_request, response)) {
+		return;
+	}
+
+	_response_status = response.status;
+
+	if (_response_status != dataman_response_s::STATUS_SUCCESS) {
+		PX4_ERR("Async request type %" PRIu8 " failed! status=%" PRIu8 " item=%" PRIu8 " index=%" PRIu32,
+			response.request_type, response.status, response.item, response.index);
+
+	} else if (_read_buffer) {
+		memcpy(_read_buffer, response.data, _active_request.data_length);
+	}
+
+	_state = State::ResponseReceived;
 }
 
 void DatamanClient::update()
 {
-	if (_state == State::RequestSent) {
+	if (_state != State::RequestSent) {
+		return;
+	}
 
-		bool updated = false;
-		orb_check(_dataman_response_sub, &updated);
+	dataman_response_s response;
 
-		dataman_response_s response;
+	for (int i = 0; i < dataman_response_s::ORB_QUEUE_LENGTH && nextResponse(response); i++) {
+		handleAsyncResponse(response);
 
-		if (updated) {
-			orb_copy(ORB_ID(dataman_response), _dataman_response_sub, &response);
+		if (_state == State::ResponseReceived) {
+			return;
+		}
+	}
 
-			if ((response.client_id == _client_id) &&
-			    (response.request_type == _active_request.request_type) &&
-			    (response.item == _active_request.item) &&
-			    (response.index == _active_request.index)) {
+	const bool read = (_active_request.request_type & ~dataman_request_s::RETRY) == DM_READ;
+	const hrt_abstime &last_request = read ? _active_request.timestamp : _last_retry;
 
-				if (response.request_type == DM_READ) {
-					memcpy(_active_request.buffer, response.data, _active_request.length);
-				}
+	if (!read && hrt_elapsed_time(&_active_request.timestamp) >= 5_s) {
+		_response_status = dataman_response_s::STATUS_FAILURE_UNCERTAIN;
+		_state = State::ResponseReceived;
 
-				_response_status = response.status;
+	} else if (hrt_elapsed_time(&last_request) >= retryInterval(_active_request.request_type)) {
+		_last_retry = hrt_absolute_time();
 
-				if (_response_status != dataman_response_s::STATUS_SUCCESS) {
+		if (read) {
+			_active_request.timestamp = _last_retry;
 
-					PX4_ERR("Async request type %" PRIu8 " failed! status=%" PRIu8 " item=%" PRIu8 " index=%" PRIu32,
-						response.request_type, response.status, static_cast<uint8_t>(_active_request.item), _active_request.index);
-				}
-
-				_state = State::ResponseReceived;
-			}
+		} else {
+			_active_request.request_type |= dataman_request_s::RETRY;
 		}
 
-		if (_state == State::RequestSent) {
-
-			/* Retry the request if there is no answer */
-			if (((_active_request.request_type != DM_CLEAR) && (hrt_elapsed_time(&_active_request.timestamp) > 100_ms)) ||
-			    (hrt_elapsed_time(&_active_request.timestamp) > 1000_ms)
-			   ) {
-
-				hrt_abstime timestamp = hrt_absolute_time();
-
-				_active_request.timestamp = timestamp;
-
-				dataman_request_s request;
-				request.timestamp = timestamp;
-				request.index = _active_request.index;
-				request.data_length = _active_request.length;
-				request.client_id = _client_id;
-				request.request_type = static_cast<uint8_t>(_active_request.request_type);
-				request.item = static_cast<uint8_t>(_active_request.item);
-
-				if (_active_request.request_type == DM_WRITE) {
-					memcpy(request.data, _active_request.buffer, _active_request.length);
-				}
-
-				_dataman_request_pub.publish(request);
-
-				_state = State::RequestSent;
-			}
-		}
+		_dataman_request_pub.publish(_active_request);
 	}
 }
 
@@ -552,28 +498,38 @@ void DatamanCache::resize(uint32_t num_items)
 	}
 }
 
-bool DatamanCache::load(dm_item_t item, uint32_t index)
+DatamanCache::Item *DatamanCache::findItem(dm_item_t item, uint32_t index)
 {
-	if (!_items) {
-		return false;
-	}
-
-	bool success = false;
-	bool duplicate = false;
-
-	//Prevent duplicates
 	for (uint32_t i = 0; i < _num_items; ++i) {
+		Item &entry = _items[i];
 
-		if (_items[i].cache_state != State::Idle &&
-		    _items[i].cache_state != State::Error &&
-		    _items[i].response.item == item &&
-		    _items[i].response.index == index) {
-			duplicate = true;
-			break;
+		if (entry.cache_state != State::Idle && entry.cache_state != State::Error
+		    && entry.response.item == item && entry.response.index == index) {
+			return &entry;
 		}
 	}
 
-	if (!duplicate && (_item_counter < _num_items)) {
+	return nullptr;
+}
+
+void DatamanCache::completeItem(Item &entry, const uint8_t *data, uint32_t length)
+{
+	// The synchronous result supersedes a prefetch, even if its reply arrived while we waited.
+	if (entry.cache_state == State::RequestSent) {
+		_client.abortCurrentOperation();
+	}
+
+	// A successful read or write covers the stored record. A previous, longer one may have used this slot.
+	memcpy(entry.response.data, data, length);
+	memset(entry.response.data + length, 0, sizeof(entry.response.data) - length);
+	entry.cache_state = State::ResponseReceived;
+}
+
+bool DatamanCache::load(dm_item_t item, uint32_t index)
+{
+	bool success = false;
+
+	if (static_cast<unsigned>(item) < DM_KEY_NUM_KEYS && _item_counter < _num_items && !findItem(item, index)) {
 
 		_items[_load_index].cache_state = State::RequestPrepared;
 		_items[_load_index].response.item = item;
@@ -591,72 +547,58 @@ bool DatamanCache::load(dm_item_t item, uint32_t index)
 
 bool DatamanCache::loadWait(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length, hrt_abstime timeout)
 {
-	if (length > g_per_item_size[item]) {
-		PX4_ERR("Length %" PRIu32 " can't fit in data size for item %" PRIi8, length, static_cast<uint8_t>(item));
+	if (static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || !buffer || length > g_per_item_size[item]) {
 		return false;
 	}
 
-	bool success = false;
-	bool item_found = false;
+	Item *entry = findItem(item, index);
 
-	if (_items) {
-		for (uint32_t i = 0; i < _num_items; ++i) {
-			if ((_items[i].response.item == item) &&
-			    (_items[i].response.index == index)) {
-				item_found = true;
-
-				if (_items[i].cache_state == State::ResponseReceived) {
-					memcpy(buffer, _items[i].response.data, length);
-					success = true;
-					break;
-				}
-			}
-		}
+	if (entry && entry->cache_state == State::ResponseReceived) {
+		memcpy(buffer, entry->response.data, length);
+		return true;
 	}
 
-	if (!success) {
-		perf_count(_cache_miss_perf);
+	perf_count(_cache_miss_perf);
+
+	if (timeout == 0 || !_client.readSync(item, index, buffer, length, timeout)) {
+		return false;
 	}
 
-	if (!success && (timeout > 0)) {
-		success = _client.readSync(item, index, buffer, length, timeout);
-
-		// Cache the item if not found already (it could be in the process of being loaded)
-		if (success && !item_found && _items && (_item_counter < _num_items)) {
-			_items[_load_index].cache_state = State::ResponseReceived;
-			_items[_load_index].response.item = item;
-			_items[_load_index].response.index = index;
-			memcpy(_items[_load_index].response.data, buffer, length);
-
-			_load_index = (_load_index + 1) % _num_items;
-
-			++_item_counter; // Still increase the counter here
-		}
+	if (!entry && _item_counter < _num_items) {
+		entry = &_items[_load_index];
+		entry->response.item = item;
+		entry->response.index = index;
+		_load_index = (_load_index + 1) % _num_items;
+		++_item_counter;
 	}
 
-	return success;
+	if (entry) {
+		completeItem(*entry, buffer, length);
+	}
+
+	return true;
 }
 
 bool DatamanCache::writeWait(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length, hrt_abstime timeout)
 {
-	if (length > g_per_item_size[item]) {
-		PX4_ERR("Length  %" PRIu32 " can't fit in data size for item  %" PRIi8, length, static_cast<uint8_t>(item));
+	if (static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || !buffer || length == 0 || length > g_per_item_size[item]) {
 		return false;
 	}
 
-	bool success = _client.writeSync(item, index, buffer, length, timeout);
+	const bool success = _client.writeSync(item, index, buffer, length, timeout);
 
-	if (success && _items) {
-		for (uint32_t i = 0; i < _num_items; ++i) {
-			if ((_items[i].response.item == item) &&
-			    (_items[i].response.index == index) &&
-			    ((_items[i].cache_state == State::ResponseReceived) ||
-			     (_items[i].cache_state == State::RequestPrepared))) {
+	if (Item *entry = findItem(item, index)) {
+		if (success) {
+			completeItem(*entry, buffer, length);
 
-				memcpy(_items[i].response.data, buffer, length);
-				_items[i].cache_state = State::ResponseReceived;
-				break;
+		} else {
+			// A lost acknowledgement leaves the stored value unknown. Do not serve an older copy.
+			if (entry->cache_state == State::RequestSent) {
+				_client.abortCurrentOperation();
 			}
+
+			entry->response.status = dataman_response_s::STATUS_FAILURE_UNCERTAIN;
+			entry->cache_state = State::Error;
 		}
 	}
 
@@ -665,24 +607,21 @@ bool DatamanCache::writeWait(dm_item_t item, uint32_t index, uint8_t *buffer, ui
 
 bool DatamanCache::updateCachedItem(dm_item_t item, uint32_t index, const uint8_t *buffer, uint32_t length)
 {
-	if (!_items || buffer == nullptr || _num_items == 0) {
+	if (static_cast<unsigned>(item) >= DM_KEY_NUM_KEYS || !buffer || length > g_per_item_size[item]) {
 		return false;
 	}
 
-	if (length > g_per_item_size[item]) {
-		PX4_ERR("Length  %" PRIu32 " can't fit in data size for item  %" PRIi8, length, static_cast<uint8_t>(item));
-		return false;
+	Item *entry = findItem(item, index);
+
+	if (entry && entry->cache_state == State::ResponseReceived) {
+		memcpy(entry->response.data, buffer, length);
+		return true;
 	}
 
-	// Only patch data that is fully received and stable. Slots in other states are skipped:
-	// an in-flight async read will fetch the new SD card data shortly anyway, and invalidated
-	// slots can still carry a stale key match for the same item/index.
-	for (uint32_t i = 0; i < _num_items; ++i) {
-		if ((_items[i].response.item == item) && (_items[i].response.index == index)
-		    && (_items[i].cache_state == State::ResponseReceived)) {
-			memcpy(_items[i].response.data, buffer, length);
-			return true;
-		}
+	// The owner changed the stored value while the old read was in progress.
+	if (entry && entry->cache_state == State::RequestSent) {
+		_client.abortCurrentOperation();
+		entry->cache_state = State::RequestPrepared;
 	}
 
 	return false;
@@ -692,12 +631,15 @@ void DatamanCache::update()
 {
 	if (_item_counter > 0) {
 
+		// Keep the same slot until its response or error is consumed. Advancing twice
+		// would skip the next load when the ring wraps.
+		Item &entry = _items[_update_index];
 		_client.update();
 
 		bool success = false;
 		bool response_success = false;
 
-		switch (_items[_update_index].cache_state) {
+		switch (entry.cache_state) {
 		case State::Idle:
 			break;
 
@@ -708,16 +650,17 @@ void DatamanCache::update()
 
 		case State::RequestPrepared:
 
-			success = _client.readAsync(static_cast<dm_item_t>(_items[_update_index].response.item),
-						    _items[_update_index].response.index,
-						    _items[_update_index].response.data,
-						    g_per_item_size[_items[_update_index].response.item]);
+			success = _client.readAsync(static_cast<dm_item_t>(entry.response.item),
+						    entry.response.index,
+						    entry.response.data,
+						    g_per_item_size[entry.response.item]);
 
 			if (success) {
-				_items[_update_index].cache_state = State::RequestSent;
+				entry.cache_state = State::RequestSent;
 
 			} else {
-				_items[_update_index].cache_state = State::Error;
+				entry.response.status = dataman_response_s::STATUS_FAILURE_READ_FAILED;
+				entry.cache_state = State::Error;
 			}
 
 			break;
@@ -728,11 +671,12 @@ void DatamanCache::update()
 
 				if (response_success) {
 
-					_items[_update_index].cache_state = State::ResponseReceived;
+					entry.cache_state = State::ResponseReceived;
 					changeUpdateIndex();
 
 				} else {
-					_items[_update_index].cache_state = State::Error;
+					entry.response.status = dataman_response_s::STATUS_FAILURE_READ_FAILED;
+					entry.cache_state = State::Error;
 				}
 			}
 
@@ -743,11 +687,12 @@ void DatamanCache::update()
 			break;
 		}
 
-		if (_items[_update_index].cache_state == State::Error) {
+		if (entry.cache_state == State::Error) {
 			PX4_ERR("Caching: item %" PRIu8 ", index %" PRIu32", status %" PRIu8,
-				_items[_update_index].response.item, _items[_update_index].response.index,
-				_items[_update_index].response.status);
+				entry.response.item, entry.response.index,
+				entry.response.status);
 
+			entry.cache_state = State::Idle;
 			changeUpdateIndex();
 		}
 

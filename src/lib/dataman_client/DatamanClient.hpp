@@ -117,9 +117,7 @@ public:
 	 *
 	 * @return True if the write request was successfully sent, false otherwise.
 	 *
-	 * @note The buffer must be kept alive as long as the request did not finish.
-	 *       The completion status of the request can be obtained with the
-	 *       lastOperationCompleted() function.
+	 * @note The request keeps its own copy of the data until completion.
 	 */
 	bool writeAsync(dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length);
 
@@ -136,9 +134,8 @@ public:
 	/**
 	 * @brief Updates the state of the dataman client for asynchronous functions.
 	 *
-	 * This function shall be called regularly. It checks if there is any response from the dataman,
-	 * and updates the state accordingly. If there is no response for a request, it retries the
-	 * request after a timeout.
+	 * Call regularly to collect responses and retry unacknowledged requests.
+	 * Writes and clears fail after 5 s if dataman cannot confirm the outcome.
 	 *
 	 * @see readAsync(), writeAsync(), clearAsync(), lastOperationCompleted()
 	 */
@@ -175,23 +172,18 @@ private:
 		ResponseReceived
 	};
 
-	struct Request {
-		hrt_abstime timestamp;
-		dm_function_t request_type;
-		dm_item_t item;
-		uint32_t index;
-		uint8_t *buffer;
-		uint32_t length;
-	};
+	bool startAsync(dm_function_t type, dm_item_t item, uint32_t index, uint8_t *buffer, uint32_t length);
+	void handleAsyncResponse(const dataman_response_s &response);
+	bool nextResponse(dataman_response_s &response);
 
 	/* Synchronous response/request handler */
-	bool syncHandler(const dataman_request_s &request, dataman_response_s &response,
+	bool syncHandler(dataman_request_s &request, dataman_response_s &response,
 			 const hrt_abstime &start_time, hrt_abstime timeout);
-	/* Drain any queued stale replies before a new request starts. */
-	void clearPendingResponse();
 
 	State _state{State::Idle};
-	Request _active_request{};
+	dataman_request_s _active_request{};
+	uint8_t *_read_buffer{nullptr};
+	hrt_abstime _last_retry{0};
 	uint8_t _response_status{};
 
 	orb_sub_t _dataman_response_sub{ORB_SUB_INVALID};
@@ -319,6 +311,8 @@ private:
 		State cache_state;
 	};
 
+	Item *findItem(dm_item_t item, uint32_t index);
+	void completeItem(Item &entry, const uint8_t *data, uint32_t length);
 	void resetCacheState();
 	inline void changeUpdateIndex();
 

@@ -60,6 +60,7 @@
 #include <px4_platform_common/atomic.h>
 
 #include "dataman.h"
+#include "DatamanRequestHistory.hpp"
 
 __BEGIN_DECLS
 __EXPORT int dataman_main(int argc, char *argv[]);
@@ -151,6 +152,8 @@ static constexpr size_t g_per_item_size_with_hdr[DM_KEY_NUM_KEYS] = {
 static unsigned int g_key_offsets[DM_KEY_NUM_KEYS];
 
 static uint16_t dataman_clients_count = 1;
+static DatamanRequestHistory g_request_history;
+static bool g_started_once;
 
 static perf_counter_t _dm_read_perf{nullptr};
 static perf_counter_t _dm_write_perf{nullptr};
@@ -749,11 +752,19 @@ task_main(int argc, char *argv[])
 	fds.fd = dataman_request_sub;
 	fds.events = POLLIN;
 
+	// A subscription sees the last publication, even if it belongs to an earlier backend.
+	if (g_started_once) {
+		dataman_request_s previous{};
+		orb_copy(ORB_ID(dataman_request), dataman_request_sub, &previous);
+		g_request_history.reset(hrt_absolute_time());
+	}
+
+	g_started_once = true;
+
 	/* Tell startup that the worker thread has completed its initialization */
 	px4_sem_post(&g_init_sema);
 
-	/* Start the endless loop, waiting for then processing work requests */
-	while (true) {
+	while (!g_task_should_exit.load()) {
 
 		ret = px4_poll(&fds, 1, 1000);
 
@@ -768,11 +779,12 @@ task_main(int argc, char *argv[])
 				orb_copy(ORB_ID(dataman_request), dataman_request_sub, &request);
 
 				dataman_response_s response{};
-				response.client_id = request.client_id;
-				response.request_type = request.request_type;
-				response.item = request.item;
-				response.index = request.index;
-				response.status = dataman_response_s::STATUS_FAILURE_NO_DATA;
+
+				if (!g_request_history.prepare(request, response)) {
+					response.timestamp = hrt_absolute_time();
+					dataman_response_pub.publish(response);
+					continue;
+				}
 
 				ssize_t result;
 
@@ -781,9 +793,7 @@ task_main(int argc, char *argv[])
 				case DM_GET_ID:
 					if (dataman_clients_count < UINT16_MAX) {
 						response.client_id = dataman_clients_count++;
-						/* Send the timestamp of the request over the data buffer so that the "dataman client"
-						 * can distinguish whether the request was made by it. */
-						memcpy(response.data, &request.timestamp, sizeof(hrt_abstime));
+						response.status = dataman_response_s::STATUS_SUCCESS;
 
 					} else {
 						PX4_ERR("Max Dataman clients reached!");
@@ -846,13 +856,9 @@ task_main(int argc, char *argv[])
 				}
 
 				response.timestamp = hrt_absolute_time();
+				g_request_history.remember(request, response);
 				dataman_response_pub.publish(response);
 			}
-		}
-
-		/* time to go???? */
-		if (g_task_should_exit.load()) {
-			break;
 		}
 	}
 
