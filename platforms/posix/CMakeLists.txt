@@ -165,6 +165,7 @@ elseif("${PX4_BOARD}" MATCHES "sitl")
 
 	if(BUILD_TESTING)
 		include(sitl_tests)
+		add_subdirectory(test/conformance)
 	endif()
 
 	# "none" legacy SITL helper target
