@@ -119,7 +119,14 @@ public:
 	/**
 	 * Method to publish a data to this node.
 	 */
-	static ssize_t    publish(const orb_metadata *meta, orb_advert_t handle, const void *data);
+	struct PublicationGuard {
+		unsigned generation;
+		const DeviceNode *other;
+		unsigned other_generation;
+	};
+
+	static ssize_t publish(const orb_metadata *meta, orb_advert_t handle, const void *data,
+			       const PublicationGuard *guard = nullptr);
 
 	static int        unadvertise(orb_advert_t handle);
 
@@ -128,7 +135,7 @@ public:
 	 * wrappers guarantee that. The static publish() validates first.
 	 * @return PX4_OK, or PX4_ERROR with errno set
 	 */
-	int publish_data(const void *data);
+	int publish_data(const void *data, const PublicationGuard *guard = nullptr);
 
 #ifdef CONFIG_ORB_COMMUNICATOR
 	/**
@@ -290,6 +297,8 @@ protected:
 
 private:
 	friend uORBTest::UnitTest;
+
+	ssize_t write_data(const void *buffer, size_t buflen, const PublicationGuard *guard);
 
 	const orb_metadata *_meta; /**< object metadata information */
 

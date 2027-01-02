@@ -156,7 +156,7 @@ int	uORB::Manager::orb_ioctl(unsigned int cmd, unsigned long arg)
 
 	case ORBIOCDEVPUBLISH: {
 			orbiocdevpublish_t *data = (orbiocdevpublish_t *)arg;
-			data->ret = uORB::Manager::orb_publish(data->meta, data->handle, data->data);
+			data->ret = uORB::Manager::orb_publish(data->meta, data->handle, data->data, data->guard);
 		}
 		break;
 
@@ -360,7 +360,8 @@ int uORB::Manager::orb_unsubscribe(orb_sub_t fd)
 	return px4_close(fd);
 }
 
-int uORB::Manager::orb_publish(const struct orb_metadata *meta, orb_advert_t handle, const void *data)
+int uORB::Manager::orb_publish(const struct orb_metadata *meta, orb_advert_t handle, const void *data,
+			       const DeviceNode::PublicationGuard *guard)
 {
 #ifdef ORB_USE_PUBLISHER_RULES
 
@@ -370,7 +371,7 @@ int uORB::Manager::orb_publish(const struct orb_metadata *meta, orb_advert_t han
 
 #endif /* ORB_USE_PUBLISHER_RULES */
 
-	return uORB::DeviceNode::publish(meta, handle, data);
+	return uORB::DeviceNode::publish(meta, handle, data, guard);
 }
 
 int uORB::Manager::orb_copy(const struct orb_metadata *meta, orb_sub_t handle, void *buffer)

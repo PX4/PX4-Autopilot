@@ -88,6 +88,7 @@ typedef struct orbiocpublish {
 	orb_advert_t handle;
 	const void *data;
 	int ret;
+	const uORB::DeviceNode::PublicationGuard *guard;
 } orbiocdevpublish_t;
 
 #define ORBIOCDEVADDSUBSCRIBER	_ORBIOCDEV(34)
@@ -278,7 +279,8 @@ public:
 	 * @param data    A pointer to the data to be published.
 	 * @return    OK on success, PX4_ERROR otherwise with errno set accordingly.
 	 */
-	static int  orb_publish(const struct orb_metadata *meta, orb_advert_t handle, const void *data);
+	static int orb_publish(const struct orb_metadata *meta, orb_advert_t handle, const void *data,
+			       const DeviceNode::PublicationGuard *guard = nullptr);
 
 	/**
 	 * Subscribe to a topic.

@@ -145,9 +145,10 @@ int uORB::Manager::orb_unsubscribe(orb_sub_t fd)
 	return px4_close(fd);
 }
 
-int uORB::Manager::orb_publish(const struct orb_metadata *meta, orb_advert_t handle, const void *data)
+int uORB::Manager::orb_publish(const struct orb_metadata *meta, orb_advert_t handle, const void *data,
+			       const DeviceNode::PublicationGuard *guard)
 {
-	orbiocdevpublish_t d = {meta, handle, data, PX4_ERROR};
+	orbiocdevpublish_t d = {meta, handle, data, PX4_ERROR, guard};
 	boardctl(ORBIOCDEVPUBLISH, reinterpret_cast<unsigned long>(&d));
 
 	return d.ret;
