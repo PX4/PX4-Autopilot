@@ -146,6 +146,7 @@ public:
 		    uint8_t nav_state, hrt_abstime now, UpdateRequest &update_request);
 	void setFailsafeState(bool failsafe_action_active)
 	{
+		_executor_reset |= _failsafe_action_active != failsafe_action_active;
 		_failsafe_action_active = failsafe_action_active;
 	}
 
@@ -154,6 +155,14 @@ public:
 	 * This is ModeExecutors::AUTOPILOT_EXECUTOR_ID if no executor is in charge currently.
 	 */
 	int modeExecutorInCharge() const;
+
+	// The same executor can regain control before the next status update.
+	bool takeExecutorReset()
+	{
+		const bool changed = _executor_reset;
+		_executor_reset = false;
+		return changed;
+	}
 
 	/**
 	 * Returns the executor's navigation state if active, otherwise nav_state.
@@ -220,6 +229,12 @@ private:
 	void checkConfigOverrides();
 	void checkFallbackAndHandover(uint8_t user_intended_nav_state, UpdateRequest &update_request);
 
+	void setModeExecutorInCharge(int executor)
+	{
+		_executor_reset |= _mode_executor_in_charge != executor;
+		_mode_executor_in_charge = executor;
+	}
+
 	void removeModeExecutor(int mode_executor_id);
 	bool resendIfCachedRequest(const register_ext_component_request_s &request);
 
@@ -238,6 +253,7 @@ private:
 	Modes _modes;
 
 	bool _failsafe_action_active{false};
+	bool _executor_reset{false};
 	int _mode_executor_in_charge{ModeExecutors::AUTOPILOT_EXECUTOR_ID};
 
 	bool _invalid_mode_printed{false};
@@ -272,6 +288,7 @@ public:
 	void setFailsafeState(bool failsafe_action_active) {}
 
 	int modeExecutorInCharge() const { return ModeExecutors::AUTOPILOT_EXECUTOR_ID; }
+	bool takeExecutorReset() { return false; }
 	uint8_t getNavStateDisplay(uint8_t nav_state) const { return nav_state; }
 
 	void onUserIntendedNavStateChange(ModeChangeSource source, uint8_t user_intended_nav_state) override {}

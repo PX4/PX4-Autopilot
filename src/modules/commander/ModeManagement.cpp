@@ -599,12 +599,12 @@ void ModeManagement::onUserIntendedNavStateChange(ModeChangeSource source, uint8
 		// Not an owned mode: check source
 		if (source == ModeChangeSource::User) {
 			// Give control to the pilot
-			_mode_executor_in_charge = ModeExecutors::AUTOPILOT_EXECUTOR_ID;
+			setModeExecutorInCharge(ModeExecutors::AUTOPILOT_EXECUTOR_ID);
 		}
 
 	} else {
 		// Switched into an owned mode: put executor in charge
-		_mode_executor_in_charge = mode_executor_for_intended_nav_state;
+		setModeExecutorInCharge(mode_executor_for_intended_nav_state);
 	}
 }
 
@@ -663,6 +663,9 @@ uint8_t ModeManagement::getReplacedModeIfAny(uint8_t nav_state)
 
 uint8_t ModeManagement::onDisarm(uint8_t stored_nav_state)
 {
+	// Do not carry an arm or takeoff request across a disarm, even if the executor stays in charge.
+	_executor_reset = true;
+
 	// Switch to the owned mode if an executor is active
 	uint8_t returned_nav_state = stored_nav_state;
 
@@ -691,7 +694,7 @@ void ModeManagement::removeModeExecutor(int mode_executor_id)
 	}
 
 	if (_mode_executor_in_charge == mode_executor_id) {
-		_mode_executor_in_charge = ModeExecutors::AUTOPILOT_EXECUTOR_ID;
+		setModeExecutorInCharge(ModeExecutors::AUTOPILOT_EXECUTOR_ID);
 	}
 
 	_mode_executors.removeExecutor(mode_executor_id);

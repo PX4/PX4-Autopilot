@@ -1801,31 +1801,65 @@ ModeChangeSource Commander::getSourceFromCommand(const vehicle_command_s &cmd)
 
 void Commander::handleCommandsFromModeExecutors()
 {
-	if (_vehicle_command_mode_executor_sub.updated()) {
+	const bool reset = _mode_management.takeExecutorReset();
+	const unsigned queued = _vehicle_command_mode_executor_sub.updates_available();
+
+	if (queued == 0) {
+		_executor_wait_cycles = 0;
+		return;
+	}
+
+	// Let the normal loop drain a burst without changing how often it checks the
+	// sticks and failsafes. It does not sleep with pending commands, except during
+	// calibration. Bound the wait by one queue depth even if the clock stops.
+	constexpr unsigned queue_depth = vehicle_command_s::ORB_QUEUE_LENGTH;
+	const int executor = _mode_management.modeExecutorInCharge();
+	const bool expired = _executor_wait_cycles > 0
+			     && (hrt_elapsed_time(&_executor_wait_started) >= queue_depth * COMMANDER_MONITORING_INTERVAL
+				 || _executor_wait_cycles >= queue_depth);
+	const bool discard = reset || expired || executor == ModeExecutors::AUTOPILOT_EXECUTOR_ID;
+
+	if (!discard && (_vehicle_command_sub.updated() || _action_request_sub.updated())) {
+		if (_executor_wait_cycles++ == 0) {
+			_executor_wait_started = hrt_absolute_time();
+		}
+
+		return;
+	}
+
+	_executor_wait_cycles = 0;
+
+	// A switch away and back to the same executor must not release its old commands.
+	// Stop at the observed generation even if a producer keeps writing.
+	const unsigned first = _vehicle_command_mode_executor_sub.get_last_generation();
+	const unsigned count = discard ? queued : 1;
+
+	for (unsigned i = 0; i < queue_depth && _vehicle_command_mode_executor_sub.get_last_generation() - first < count; ++i) {
 		const unsigned last_generation = _vehicle_command_mode_executor_sub.get_last_generation();
 		vehicle_command_s cmd;
 
-		if (_vehicle_command_mode_executor_sub.copy(&cmd)) {
-			if (_vehicle_command_mode_executor_sub.get_last_generation() != last_generation + 1) {
-				PX4_ERR("vehicle_command from executor lost, generation %u -> %u", last_generation,
-					_vehicle_command_mode_executor_sub.get_last_generation());
-			}
+		if (!_vehicle_command_mode_executor_sub.update(&cmd)) {
+			break;
+		}
 
-			// For commands from mode executors, we check if it is in charge and then publish it on the official
-			// command topic
-			const int mode_executor_in_charge = _mode_management.modeExecutorInCharge();
+		if (_vehicle_command_mode_executor_sub.get_last_generation() != last_generation + 1) {
+			PX4_ERR("vehicle_command from executor lost, generation %u -> %u", last_generation,
+				_vehicle_command_mode_executor_sub.get_last_generation());
+		}
 
-			// source_system is set to the mode executor
-			if (cmd.source_component == vehicle_command_s::COMPONENT_MODE_EXECUTOR_START + mode_executor_in_charge) {
-				cmd.source_system = _vehicle_status.system_id;
-				cmd.timestamp = hrt_absolute_time();
-				_vehicle_command_pub.publish(cmd);
+		cmd.source_system = _vehicle_status.system_id;
+		cmd.timestamp = hrt_absolute_time();
 
-			} else {
-				cmd.source_system = _vehicle_status.system_id;
-				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED);
-				PX4_WARN("Got cmd from executor %" PRIu32 " not in charge (in charge: %i)", cmd.source_system, mode_executor_in_charge);
-			}
+		// Navigator can act on a reposition as soon as we publish it. Check for a command
+		// or a switch that arrived since the last check before making it visible.
+		if (discard || cmd.source_component != vehicle_command_s::COMPONENT_MODE_EXECUTOR_START + executor
+		    || !_vehicle_command_pub.publishAndConsumeIfCurrent(cmd, _vehicle_command_sub, _action_request_sub)) {
+			answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED);
+
+		} else if (handle_command(cmd)) {
+			// Our subscription has advanced by one. Handle the command now, while
+			// this executor is still in charge, and only once.
+			_status_changed = true;
 		}
 	}
 }
@@ -2137,8 +2171,6 @@ void Commander::run()
 		}
 
 		// handle commands last, as the system needs to be updated to handle them
-		handleCommandsFromModeExecutors();
-
 		if (_vehicle_command_sub.updated()) {
 			// got command
 			const unsigned last_generation = _vehicle_command_sub.get_last_generation();
@@ -2167,6 +2199,9 @@ void Commander::run()
 				executeActionRequest(action_request);
 			}
 		}
+
+		// Mode executors come last, as the user can take them out of charge
+		handleCommandsFromModeExecutors();
 
 		// update actuator_armed
 		_actuator_armed.armed = isArmed();
