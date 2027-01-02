@@ -53,13 +53,28 @@
 #include "mavlink_receiver.h"
 
 class Mavlink;
+struct vehicle_gnss_s;
+
+// UTC at the origin of the monotonic clock, in microseconds since the MAVLink epoch.
+// All links share the clock, including links opened after loss of the GNSS fix.
+class MavlinkSigningClock
+{
+public:
+	static hrt_abstime monotonic_time();
+	void init(const timespec &utc, hrt_abstime now);
+	void update(const vehicle_gnss_s &sample, hrt_abstime now, hrt_abstime sensor_now);
+	uint64_t timestamp(hrt_abstime now) const;
+
+private:
+	void advance(uint64_t unix_usec, hrt_abstime sample_time);
+	uint64_t _utc_offset_us{0};
+};
 
 class MavlinkSignControl
 {
 
 public:
-	MavlinkSignControl();
-	~MavlinkSignControl();
+	explicit MavlinkSignControl(MavlinkSigningClock &clock) : _clock(clock) {}
 
 	/**
 	 * Initialize signing state and read key from file.
@@ -67,6 +82,9 @@ public:
 	 */
 	void start(int instance_id, mavlink_status_t *mavlink_status,
 		   mavlink_accept_unsigned_t accept_unsigned_callback);
+
+	/// Update the local signing time with lock_send() held. Never advance the stored message time here.
+	void update_clock(hrt_abstime now, hrt_abstime sensor_now, const vehicle_gnss_s *sample);
 
 	enum SetupSigningResult {
 		NOT_SETUP_SIGNING = 0,  ///< Message was not SETUP_SIGNING
@@ -157,6 +175,7 @@ private:
 	static hrt_abstime _next_save; ///< no attempt before this time after a failed one
 	static unsigned _save_failures; ///< failed saves in a row
 
+	MavlinkSigningClock &_clock; ///< shared by all links, protected by _streams_mutex
 	mavlink_signing_t _mavlink_signing {};
 	mavlink_status_t *_mavlink_status{nullptr};
 

@@ -109,14 +109,15 @@ Note that this requires physical access to the vehicle.
 2. The `/mavlink/` directory is created if it doesn't exist.
 3. The `mavlink-signing-key.bin` file is opened if it exists.
 4. If a valid key is found (a key that is not all zero), signing is activated: the signing struct is wired into the MAVLink library and outgoing messages are signed.
-   PX4 signs with a time that starts 10 seconds after the stored timestamp, and the first message of each sender has to be newer than that.
-5. If no valid key is found, the signing struct is left disconnected, and the MAVLink library operates with zero signing overhead.
+   PX4 adds the 10-second restart margin to the stored timestamp.
+   If the [signing clock](#signing-clock) is later, PX4 uses that time instead.
+5. If no valid key is found, the signing struct is left disconnected, and the MAVLink library does not sign messages.
 
 ### Outgoing Messages
 
 When signing is active (valid key present), the `MAVLINK_SIGNING_FLAG_SIGN_OUTGOING` flag is set, which causes the MAVLink library to automatically append a [SHA-256 based signature](https://mavlink.io/en/guide/message_signing.html#signature) to every outgoing MAVLink 2 message.
 
-When no key is present, signing is completely bypassed with no CPU or bandwidth overhead.
+When no key is present, outgoing messages have no signature.
 
 ### Incoming Messages
 
@@ -184,14 +185,28 @@ This is intentional: any MAVLink-based recovery mechanism would also be availabl
 Physical access to the SD card or debug port is required.
 :::
 
+### Signing clock
+
+PX4 samples the system clock once before the first MAVLink receiver starts.
+It uses that UTC time if it can be represented in [MAVLink signing timestamps](https://mavlink.io/en/guide/message_signing.html#timestamp).
+Later `SYSTEM_TIME` messages do not set the signing clock.
+
+If [SYS_TIME_SRC](../advanced_config/parameter_reference.md#SYS_TIME_SRC) allows GPS time, PX4 also checks UTC from a recent, usable 3D or better fix on the selected GNSS receiver.
+A new fix can advance the clock but cannot move it backwards.
+All links share this clock, including USB links opened after a fix is lost.
+Without a valid time source, PX4 still uses the saved timestamp and its 10-second restart margin.
+
+A ground station that uses its own clock should have the correct UTC time.
+The MAVLink library checks that the first signed message from each sender on a link is no more than one minute behind PX4.
+The [restart check](#replay-protection) still applies even if the clock is behind the stored timestamp.
+
 ### Replay protection
 
 Every signed message contains the time when it was signed.
 PX4 rejects a message that is not newer than the last one from the same sender.
 
 To keep this protection after a reboot or power loss, PX4 stores the time of the latest signed message in the [key file](#key-storage), as soon as that is more than 10 seconds newer than the stored time.
-After a start, PX4 only accepts signed messages that are more than 10 seconds newer than the stored time.
-So it rejects every message that it accepted before.
+After a restart, signed messages must be more than 10 seconds newer than the stored time and pass the signing clock check.
 
 A recorded message can still be accepted in these cases:
 
@@ -210,7 +225,7 @@ A ground station has to sign with a time that PX4 accepts:
 - _QGroundControl_ and MAVSDK use the time of PX4 if it is later than their own clock, as the [MAVLink signing specification](https://mavlink.io/en/guide/message_signing.html#timestamp) asks.
   PX4 accepts their commands right after a reboot.
 - If a ground station only uses its own clock, PX4 ignores its commands until this clock is more than 10 seconds past the stored time.
-  After a quick reboot this takes a few seconds, in which the ground station still receives telemetry.
+  After a quick reboot this can take a few seconds even if the clock is correct.
 
 Give each ground station its own system ID, because PX4 compares the times of all messages with the same IDs.
 
