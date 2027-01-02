@@ -201,6 +201,7 @@ Server::_server_main()
 				// Start a new thread to handle the client.
 				auto thread_data = std::make_unique<CmdThreadSpecificData>();
 				thread_data->thread_stdout = thread_stdout;
+				thread_data->client_fd = client;
 				pthread_t thread;
 				int ret = pthread_create(&thread, nullptr, Server::_handle_client, thread_data.get());
 

@@ -63,6 +63,7 @@ struct Command {
 	std::atomic<bool> completed{false};
 	std::atomic<bool> thread_ended{false};
 	int fd{-1};
+	int client_fd{-1};
 };
 
 Command busy, talker, endless;
@@ -77,6 +78,7 @@ void start(Command &command)
 	thread_local ThreadEnd thread_end; // destroyed after the server has cleaned up
 	thread_end.command = &command;
 	command.fd = fileno(get_stdout(nullptr));
+	command.client_fd = px4_client_fd();
 	command.started = true;
 }
 
@@ -175,12 +177,16 @@ TEST_F(ServerTest, CommandOutlivesItsClient)
 	// GIVEN: a command that is still busy when its client has disconnected
 	int client = run("busy");
 	ASSERT_TRUE(wait_for(busy.started));
+	EXPECT_EQ(busy.client_fd, busy.fd);
+	EXPECT_EQ(px4_client_fd(), -1); // the caller has no client socket
 	close(client);
 	px4_usleep(100000); // let the server notice
 
 	// WHEN: it prints and ends while the next client is connected
 	client = run("talker");
 	ASSERT_TRUE(wait_for(talker.started));
+	EXPECT_EQ(talker.client_fd, talker.fd);
+	EXPECT_NE(talker.client_fd, busy.client_fd);
 	busy.resume = true;
 	ASSERT_TRUE(wait_for(busy.thread_ended));
 	talker.resume = true;

@@ -204,13 +204,13 @@ __EXPORT bool px4_task_is_running(const char *taskname);
 __EXPORT int px4_prctl(int option, const char *arg2, px4_task_t pid);
 #endif
 
-/**
- * See if this thread runs a command for a px4-* client that has disconnected, e.g. because of Ctrl+C.
- * A command that runs until the user stops it needs to end then.
- */
 #if defined(CONFIG_PLATFORM_POSIX)
+/** Socket of the calling command's px4-* client, or -1. Only poll it, never read or close it. */
+__EXPORT int px4_client_fd(void);
+/** True if the client that started this command has disconnected, e.g. because of Ctrl+C. */
 __EXPORT bool px4_client_disconnected(void);
 #else
+static inline int px4_client_fd(void) { return -1; }
 static inline bool px4_client_disconnected(void) { return false; }
 #endif
 

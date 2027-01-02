@@ -37,14 +37,16 @@
  * CLI to publish the actuator_test msg
  */
 
+#include <poll.h>
+
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/getopt.h>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/module.h>
+#include <px4_platform_common/tasks.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/actuator_test.h>
 #include <math.h>
-#include <poll.h>
 
 extern "C" __EXPORT int actuator_test_main(int argc, char *argv[]);
 
@@ -150,18 +152,25 @@ int actuator_test_main(int argc, char *argv[])
 			}
 
 			if (timeout_ms == 0) {
-				// interactive
+				const int client_fd = px4_client_fd();
+
+				if (px4_client_disconnected()) {
+					return 1;
+				}
+
 				actuator_test(function, value, 0, false);
 
-				/* stop on any user request */
-				PX4_INFO("Press Enter to stop");
-				struct pollfd fds {};
-				fds.fd = 0; /* stdin */
-				fds.events = POLLIN;
+				if (client_fd >= 0) {
+					// The client sends only the command. Standard input belongs to the local shell.
+					PX4_INFO("Press Ctrl+C to stop");
+					struct pollfd client {};
+					client.fd = client_fd;
+					client.events = POLLIN;
 
-				while (!px4_client_disconnected() && poll(&fds, 1, 200) == 0) {}
+					while (!px4_client_disconnected() && poll(&client, 1, 200) == 0) {}
 
-				if (fds.revents & POLLIN) {
+				} else {
+					PX4_INFO("Press Enter to stop");
 					char c;
 					ssize_t ret = read(0, &c, 1);
 

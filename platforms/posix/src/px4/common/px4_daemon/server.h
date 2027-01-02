@@ -80,6 +80,7 @@ public:
 	struct CmdThreadSpecificData {
 		FILE *thread_stdout; // stdout of this thread
 		bool is_atty{false}; // whether file descriptor refers to a terminal
+		int client_fd{-1}; // socket of the px4-* client, if any
 		px4::atomic_bool client_disconnected{false}; // set if the client hangs up before the command ends
 	};
 

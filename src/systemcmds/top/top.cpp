@@ -82,6 +82,8 @@ extern "C" __EXPORT int top_main(int argc, char *argv[])
 		return 0;
 	}
 
+	const int client_fd = px4_client_fd();
+
 	while (!px4_client_disconnected()) {
 		print_load(STDOUT_FILENO, &load);
 
@@ -91,11 +93,11 @@ extern "C" __EXPORT int top_main(int argc, char *argv[])
 
 			struct pollfd fds;
 			int ret;
-			fds.fd = 0; /* stdin */
+			fds.fd = client_fd >= 0 ? client_fd : STDIN_FILENO;
 			fds.events = POLLIN;
 			ret = poll(&fds, 1, 0);
 
-			if ((ret < 0) || (fds.revents & POLLNVAL)) {
+			if ((ret < 0) || (fds.revents & POLLNVAL) || (client_fd >= 0 && ret > 0)) {
 				// no input to stop on, as from a shell without a terminal
 				cpuload_monitor_stop();
 				return 0;
