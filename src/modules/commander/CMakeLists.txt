@@ -81,3 +81,4 @@ px4_add_module(
 
 px4_add_unit_gtest(SRC mag_calibration_test.cpp LINKLIBS modules__commander)
 px4_add_functional_gtest(SRC ModeManagementTest.cpp LINKLIBS modules__commander)
+px4_add_functional_gtest(SRC CommanderTest.cpp LINKLIBS modules__commander)
