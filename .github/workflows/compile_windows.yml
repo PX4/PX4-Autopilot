@@ -166,6 +166,9 @@ jobs:
           cmd /c "(echo sleep 2& echo listener sensor_accel& echo shutdown)| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make $env:TARGET $env:VEHICLE 2>&1" |
             Tee-Object -Variable output
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:ENVIRONMENT -eq 'gazebo' -and -not ($output -match '\[gz_bridge\] world: default, model: x500_0')) {
+            throw 'The Gazebo bridge did not start for the x500'
+          }
           if (-not ($output -match '^\s+z: -?\d')) { throw 'PX4 gets no measurements from the simulator' }
 
       - name: Say where to get help
